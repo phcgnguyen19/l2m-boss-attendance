@@ -6,7 +6,6 @@ Chrome Extension (Side Panel) hỗ trợ **chấm công hạ Boss Lineage2M tr�
 
 ## Tính năng nổi bật
 
-- **Giao diện Minimalism+ (Sáng / Tối):** Đổi tức thì giữa **Crisp Light** (hòa làm một khi đặt cạnh Google Sheets) và **Linear Dark** (dịu mắt ca đêm 2h–6h).
 - **Tab `1. Tạo dãy` — Dựng hàng loạt cột Boss từ ảnh Lịch sử hạ Boss:**
   - Dán (`Ctrl+V`), kéo thả hoặc chọn 1 lúc 20+ ảnh màn hình Lịch sử Boss trong game.
   - Tự chia lô 4 ảnh/lần, ghép chuỗi chuẩn từ **dưới lên trên** (kể cả khi nhiều boss trùng cùng 1 phút trải qua 2 ảnh liên tiếp).
