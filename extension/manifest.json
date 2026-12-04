@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "L2M Boss Attendance - Chấm Công Boss Lineage2M",
+  "version": "2.5.0",
+  "description": "Hỗ trợ chấm công boss Lineage2M trực tiếp vào Google Sheets với tự động tính điểm 2h-6h, Xâm lược, đồ rơi, Top 5 và quét ảnh OCR.",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Mở bảng chấm công L2M",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
