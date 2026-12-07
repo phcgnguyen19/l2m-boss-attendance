@@ -1,6 +1,6 @@
 // Lightweight Network-First Service Worker cho L2M Boss Attendance PWA
 // Luôn ưu tiên tải bản mới nhất từ GitHub Pages để người dùng không bao giờ bị kẹt ở bản cũ.
-const CACHE_NAME = 'l2m-boss-pwa-v2.6.1';
+const CACHE_NAME = 'l2m-boss-pwa-v2.6.2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

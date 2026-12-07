@@ -1,5 +1,5 @@
 {
-    "version":  "2.6.1",
+    "version":  "2.6.2",
     "updatedAt":  "2026-12-07",
-    "notes":  "Thêm thẻ Phiên bản \u0026 nút Kiểm tra / Cập nhật thủ công trong tab Cài đặt, hiển thị chế độ đang chạy (Web App / Desktop App / Launcher)"
+    "notes":  "Sửa lỗi treo trạng thái Đang kiểm tra bản cập nhật; hiển thị đầy đủ thẻ Phiên bản \u0026 nút Kiểm tra / Cập nhật trong tab Cài đặt"
 }

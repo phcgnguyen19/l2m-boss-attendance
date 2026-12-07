@@ -43,7 +43,7 @@ const TIER_MOOD = {
   night: { accent: '#f59e0b', lightTint: 'linear-gradient(135deg, rgba(245,158,11,0.10), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(245,158,11,0.18), rgba(18,21,30,0.96))', tagBg: 'rgba(245,158,11,0.15)', lightTag: '#b45309', darkTag: '#fde68a' }
 };
 
-const APP_VERSION = '2.6.1';
+const APP_VERSION = '2.6.2';
 const REMOTE_VERSION_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/version.json';
 const LIVE_WEB_APP_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/';
 const WEB_STORAGE_PREFIX = 'l2m_ba_v2_';
@@ -437,7 +437,7 @@ function saveStorage(partial) {
 }
 
 function detectRuntimeMode() {
-  if (IS_CHROME_EXT) return { key: 'ext', label: 'Extension offline' };
+  if (hasChromeStorage()) return { key: 'ext', label: 'Extension offline' };
   const isIframe = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
   if (isIframe) return { key: 'launcher', label: 'Launcher Side Panel' };
   const isPwa = window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone;
