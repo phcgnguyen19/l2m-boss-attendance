@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "L2M Boss Attendance Launcher",
+  "short_name": "L2M Launcher",
+  "version": "1.0.0",
+  "description": "Launcher vỏ mỏng (cài 1 lần duy nhất) mở Web App L2M Boss Attendance ngay trong thanh bên Chrome và tự động cập nhật từ GitHub Pages.",
+  "permissions": ["sidePanel", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Mở L2M Boss Attendance (Tự cập nhật)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "launcher.html"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

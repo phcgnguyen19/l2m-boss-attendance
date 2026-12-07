@@ -1,0 +1,15 @@
+{
+  "name": "L2M Boss Attendance — Chấm Công Boss Lineage2M",
+  "short_name": "L2M Boss",
+  "description": "Chấm công Boss Lineage2M tự động vào Google Sheets với OCR Gemini & quét đồ rơi Canvas.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#6366f1",
+  "icons": [
+    { "src": "./icons/icon128.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "./icons/icon192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/icon512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

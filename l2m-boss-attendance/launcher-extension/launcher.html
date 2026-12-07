@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>L2M Boss Attendance Launcher</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0f111a;
+      color: #f1f5f9;
+    }
+    .shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+    }
+    .micro-bar {
+      height: 26px;
+      padding: 0 8px;
+      background: #141724;
+      border-bottom: 1px solid #252b3d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+    .micro-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10b981;
+      flex-shrink: 0;
+    }
+    .url-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+    }
+    .micro-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .mbtn {
+      border: 1px solid #2b334a;
+      background: #1b2033;
+      color: #cbd5e1;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .mbtn:hover {
+      border-color: #6366f1;
+      color: #ffffff;
+    }
+    .frame-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: #ffffff;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    .setup-screen {
+      position: absolute;
+      inset: 0;
+      background: #0f111a;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 22px 18px;
+      gap: 12px;
+    }
+    .setup-screen.hidden { display: none; }
+    .emblem {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 15px;
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35);
+    }
+    h1 { font-size: 15px; font-weight: 700; color: #f8fafc; }
+    p { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid #303954;
+      background: #171b2a;
+      color: #f8fafc;
+      font-size: 12px;
+      outline: none;
+    }
+    input:focus { border-color: #6366f1; }
+    .btn-primary {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1, #7c3aed);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-cancel {
+      width: 100%;
+      padding: 7px;
+      border: 1px solid #2b334a;
+      border-radius: 8px;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .btn-cancel.hidden { display: none; }
+    .err {
+      font-size: 11px;
+      color: #f87171;
+      min-height: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="micro-bar">
+      <div class="micro-left">
+        <span class="dot"></span>
+        <span id="urlLabel" class="url-label">L2M Launcher v1.0</span>
+      </div>
+      <div class="micro-actions">
+        <button id="btnReload" class="mbtn" title="Tải lại bản mới nhất từ GitHub Pages">↻ Tải mới</button>
+        <button id="btnOpenTab" class="mbtn" title="Mở Web App ở tab riêng / cài Desktop App">↗</button>
+        <button id="btnEditUrl" class="mbtn" title="Đổi đường link GitHub Pages">⚙</button>
+      </div>
+    </div>
+
+    <div class="frame-wrap">
+      <iframe
+        id="appFrame"
+        allow="clipboard-read; clipboard-write"
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
+
+      <div id="setupScreen" class="setup-screen hidden">
+        <div class="emblem">L2</div>
+        <h1>Kết nối L2M Boss Attendance Web App</h1>
+        <p>
+          Dán đường link <strong>GitHub Pages</strong> của công cụ chấm công <strong>1 lần duy nhất</strong>.
+          Từ sau mỗi khi có bản cập nhật mới trên GitHub, thanh bên sẽ tự tải bản mới mà không cần cài lại file <code>.zip</code>.
+        </p>
+        <input
+          type="url"
+          id="webUrlInput"
+          placeholder="https://ten-github-cua-ban.github.io/l2m-boss-attendance/"
+          autocomplete="off"
+        />
+        <div id="errText" class="err"></div>
+        <button id="btnSaveUrl" class="btn-primary">Lưu &amp; Mở công cụ →</button>
+        <button id="btnCancelEdit" class="btn-cancel hidden">Quay lại</button>
+      </div>
+    </div>
+  </div>
+  <script src="launcher.js"></script>
+</body>
+</html>

@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>L2M Boss Attendance</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div id="appRoot" class="app">
+    <!-- Floating Toast -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- ==================== SCREEN A: ONBOARDING (LẦN ĐẦU MỞ) ==================== -->
+    <div id="onboardingScreen" class="screen hidden">
+      <header class="onb-header">
+        <div class="brand-lockup">
+          <div class="brand-emblem">L2</div>
+          <div>
+            <div class="brand-name">L2M Boss Attendance</div>
+            <div class="brand-sub">Thiết lập lần đầu · Chỉ mất 2 phút</div>
+          </div>
+        </div>
+        <button id="btnOnbTheme" class="icon-btn" title="Đổi giao diện Sáng / Tối">
+          <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </header>
+
+      <div class="onb-body scroll-area">
+        <!-- Step 1 -->
+        <section class="onb-card">
+          <div class="onb-step-head">
+            <span class="step-badge">1</span>
+            <span class="onb-step-title">Gắn mã kết nối vào Google Sheets</span>
+          </div>
+          <p class="muted-text">
+            Mở file Google Sheets chấm công của Clan → chọn <strong>Tiện ích mở rộng → Apps Script</strong> → dán mã bên dưới và bấm <strong>Triển khai (Web App)</strong>.
+          </p>
+          <button id="btnOnbCopyGs" class="btn-outline btn-full">
+            <svg class="svg-ic ic-indigo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Copy mã Code.gs (1 click)</span>
+          </button>
+          <details class="onb-details">
+            <summary>Xem chi tiết 3 bước Triển khai (Deploy)</summary>
+            <ol>
+              <li>Đổi tên dự án thành <em>L2M Boss Attendance</em> rồi bấm <strong>Ctrl+S</strong>.</li>
+              <li>Chọn hàm <code>capQuyen</code> trên thanh công cụ → bấm <strong>Run</strong> để cấp quyền.</li>
+              <li>Bấm <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>) → Copy đường dẫn Web App URL.</li>
+            </ol>
+          </details>
+        </section>
+
+        <!-- Step 2 -->
+        <section class="onb-card">
+          <div class="onb-step-head">
+            <span class="step-badge">2</span>
+            <span class="onb-step-title">Dán đường dẫn Web App URL</span>
+          </div>
+          <input type="url" id="onbScriptUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
+          <input type="password" id="onbSecretToken" class="input mt-6" placeholder="Mã bảo mật SECRET_TOKEN (nếu có đặt)" />
+        </section>
+
+        <!-- Step 3 -->
+        <section class="onb-card">
+          <div class="onb-step-head between">
+            <div class="onb-step-head">
+              <span class="step-badge muted">3</span>
+              <span class="onb-step-title">Bật quét ảnh OCR <span class="muted-inline">(tùy chọn)</span></span>
+            </div>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-link">Lấy Key miễn phí ↗</a>
+          </div>
+          <input type="password" id="onbGeminiKey" class="input" placeholder="AIzaSy... (bỏ trống nếu chỉ chấm tay)" />
+        </section>
+
+        <!-- Import Clan JSON -->
+        <div class="onb-import-bar">
+          <div>
+            <div class="onb-import-title">Nhận file cấu hình từ Quân chủ?</div>
+            <div class="muted-xs">Nhập nhanh bảng điểm &amp; luật Clan trong 1 click</div>
+          </div>
+          <label class="btn-outline btn-sm file-trigger">
+            Nhập JSON
+            <input type="file" id="onbImportJson" accept=".json,application/json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <footer class="onb-footer">
+        <button id="btnOnbConnect" class="btn-cta btn-full">Kết nối &amp; Bắt đầu chấm công →</button>
+        <button id="btnOnbDemo" class="btn-ghost-link">Hoặc dùng thử ngay với dữ liệu mẫu (không cần Sheet)</button>
+      </footer>
+    </div>
+
+    <!-- ==================== SCREEN B: MAIN WORKSPACE (MINIMALISM+ v2.6) ==================== -->
+    <div id="mainWorkspace" class="screen">
+      <!-- Auto-Update Banner (chỉ hiện trên Web App / Launcher khi GitHub Pages có bản mới) -->
+      <div id="webUpdateBanner" class="web-update-banner hidden">
+        <span id="webUpdateText">✨ Có phiên bản mới!</span>
+        <button id="btnApplyWebUpdate" class="web-update-btn">Cập nhật ngay</button>
+      </div>
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-row">
+          <div class="top-left">
+            <div class="brand-emblem sm">L2</div>
+            <div class="sheet-wrap">
+              <span id="connDot" class="status-dot"></span>
+              <select id="sheetSelect" class="sheet-select" title="Chọn tab Google Sheets">
+                <option value="">Chưa kết nối</option>
+              </select>
+            </div>
+            <button id="btnSyncSheet" class="icon-btn ghost" title="Quét lại danh sách thành viên &amp; cột từ Google Sheets">
+              <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+
+          <div class="top-right">
+            <button id="btnInvasionToggle" class="invasion-pill ally" title="Bật khi đang Xâm Lược gặp địch (T2, T4, T6 từ 08:00–24:00) để tự đổi bảng điểm">
+              <span id="invasionLabel">Cơ bản</span>
+            </button>
+            <button id="btnOpenGuide" class="icon-btn" title="Hướng dẫn dùng nhanh (30 giây)">?</button>
+            <button id="btnThemeToggle" class="icon-btn" title="Đổi giao diện Sáng / Tối">
+              <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sliding Pill Segmented Tabs -->
+        <nav class="seg-track" id="segTrack">
+          <div id="segIndicator" class="seg-indicator"></div>
+          <button class="seg-btn" data-tab="batch" data-idx="0" title="Tạo nhanh cả dãy cột Boss từ ảnh Lịch sử hạ Boss">1. Tạo dãy</button>
+          <button class="seg-btn active" data-tab="checkin" data-idx="1" title="Chấm công từng con boss">2. Chấm</button>
+          <button class="seg-btn" data-tab="history" data-idx="2" title="Kiểm tra tiến độ Đã chấm / Chưa chấm">
+            Tiến độ <span id="navPendingBadge" class="nav-badge hidden">0</span>
+          </button>
+          <button class="seg-btn" data-tab="settings" data-idx="3" title="Cài đặt kết nối, quy tắc Clan &amp; bảng điểm boss">Cài đặt</button>
+        </nav>
+      </header>
+
+      <!-- ==================== TAB 1: TẠO DÃY CỘT BOSS ==================== -->
+      <main id="tab-batch" class="tab-panel">
+        <div class="section-block">
+          <div class="ocr-strip batch-strip" id="batchDropzone" tabindex="0">
+            <div class="ocr-strip-left">
+              <span class="ocr-badge-ic">
+                <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+              </span>
+              <div class="min-w-0">
+                <div class="ocr-strip-title">
+                  <span>Dán ảnh Lịch sử hạ Boss</span>
+                  <span class="kbd">Ctrl+V</span>
+                </div>
+                <div class="muted-xs truncate" id="batchStatusText">Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi &amp; x2/x4</div>
+              </div>
+            </div>
+            <label class="btn-outline btn-xs file-trigger">
+              Chọn ảnh
+              <input type="file" id="batchFileInput" accept="image/*" multiple hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="batch-toolbar">
+          <span class="toolbar-label">Sẽ tạo <strong id="batchSelectedCount">0</strong> / <span id="batchTotalCount">0</span> cột</span>
+          <div class="inline-links">
+            <button id="btnBatchSortTime" class="link-btn" title="Sắp xếp chuẩn theo chuỗi thời gian (dưới lên trên)">Chuỗi</button>
+            <button id="btnBatchReverse" class="link-btn" title="Đảo ngược thứ tự">Đảo</button>
+            <button id="btnBatchAddRow" class="link-btn" title="Thêm thủ công 1 cột boss">+ Thêm</button>
+            <button id="btnBatchClear" class="link-btn danger" title="Xóa danh sách nháp">Xóa</button>
+          </div>
+        </div>
+
+        <div id="batchBossList" class="batch-list scroll-area">
+          <div class="empty-state">
+            Chụp màn hình <strong>Lịch sử hạ Boss</strong> trong game rồi bấm <span class="kbd">Ctrl+V</span> vào đây (hỗ trợ chọn 1 lúc 20+ ảnh).
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <button id="btnCreateBatchColumns" class="btn-cta btn-full" disabled>
+            <span id="batchSubmitText">Tạo 0 cột lên Google Sheets</span>
+            <span class="kbd-inv">Ctrl+↵</span>
+          </button>
+        </div>
+      </main>
+
+      <!-- ==================== TAB 2: CHẤM CÔNG (CORE) ==================== -->
+      <main id="tab-checkin" class="tab-panel active">
+        <!-- Edit Banner & Duplicate Warning -->
+        <div id="editModeBanner" class="inline-banner info hidden">
+          <span>Đang sửa cột <strong id="editColLabel"></strong></span>
+          <button id="btnCancelEdit" class="btn-outline btn-xs">Hủy</button>
+        </div>
+        <div id="dupWarningBanner" class="inline-banner warn hidden">
+          <span id="dupWarningText"></span>
+        </div>
+
+        <!-- 1. UNIFIED BOSS MOOD STRIP -->
+        <section id="bossMoodStrip" class="boss-strip">
+          <!-- Mode A: Pre-created Sheet Queue (auto-hidden when Sheet has no pre-created columns or in +Mới mode) -->
+          <div id="queueNavRow" class="boss-nav-row hidden">
+            <button id="btnQueuePrev" class="icon-btn sm" title="Cột boss trước">
+              <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <select id="queueColumnSelect" class="input input-sm flex-1 font-semi"></select>
+            <button id="btnQueueNext" class="icon-btn sm" title="Cột boss tiếp theo">
+              <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+            <button id="btnQueueNextUnfilled" class="icon-btn sm" title="Nhảy tới cột chưa chấm tiếp theo">
+              <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            </button>
+            <button id="btnModeNew" class="btn-outline btn-xs" title="Tạo 1 cột mới ở cuối bảng">+ Mới</button>
+          </div>
+
+          <!-- Mode B: Clean Boss Search Input (shown when creating new column or Sheet has no pre-created columns) -->
+          <div id="newBossSearchRow" class="boss-nav-row">
+            <div class="boss-input-wrap flex-1">
+              <input
+                type="text"
+                id="bossSearchInput"
+                class="input input-sm font-semi"
+                placeholder="Gõ tên boss (glaki, 4f, malruk, đầm, 6a)..."
+                autocomplete="off"
+              />
+              <div id="bossDropdown" class="dropdown hidden"></div>
+            </div>
+            <button id="btnModeQueue" class="btn-outline btn-xs hidden" title="Quay lại chấm các cột tạo sẵn trên Sheet">← Cột sẵn</button>
+          </div>
+
+          <!-- Score & Metadata Row -->
+          <div class="boss-score-row">
+            <div class="min-w-0">
+              <div class="boss-tags-line">
+                <span id="bossTierBadge" class="tier-tag hidden"></span>
+                <span id="bossClockDisplay" class="clock-mono"></span>
+                <span id="previewRow3Text" class="row3-tag hidden"></span>
+                <span id="top5RequiredBadge" class="top5-tag hidden" title="Boss thuộc nhóm Top 5 bắt buộc tham gia">★ Top 5</span>
+              </div>
+              <div class="score-value-line">
+                <strong id="previewRegularScore" class="score-big">0đ</strong>
+                <span id="previewSpecialScores" class="score-special"></span>
+              </div>
+            </div>
+
+            <button id="btnToggleBossDrawer" class="btn-outline btn-xs" title="Mở rộng để đổi Boss, sửa giờ ăn, hệ số giờ đêm hoặc ghi đè điểm gốc">
+              <svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span>Chỉnh</span>
+            </button>
+          </div>
+
+          <!-- Top 5 special toggle (only visible on Phoenix / Orfen XL / Rồng XL) -->
+          <div id="top5SpecialToggleWrap" class="top5-special-row hidden">
+            <label class="inline-check-label">
+              <input type="checkbox" id="chkUseTop5Special" checked />
+              <span>Áp dụng điểm riêng cho Top 5 (<strong id="top5SpecialVal"></strong>đ)</span>
+            </label>
+          </div>
+
+          <!-- Collapsible Advanced Override Drawer (Hidden by default!) -->
+          <div id="bossAdvancedDrawer" class="advanced-drawer hidden">
+            <div id="recentBossChips" class="recent-chips-row"></div>
+            <div class="drawer-grid-3">
+              <div>
+                <label class="label-xs">Giờ ăn (HH:MM)</label>
+                <div class="input-join">
+                  <input type="text" id="bossTimeInput" class="input input-xs mono center" placeholder="04:15" maxlength="5" />
+                  <button id="btnNowTime" class="btn-outline btn-xs" title="Lấy giờ hiện tại">Now</button>
+                </div>
+              </div>
+              <div>
+                <label class="label-xs">Hệ số đêm</label>
+                <select id="multOverrideSelect" class="input input-xs">
+                  <option value="auto">Tự động</option>
+                  <option value="1">x1 (Thường)</option>
+                  <option value="2">x2</option>
+                  <option value="4">x4</option>
+                </select>
+              </div>
+              <div>
+                <label class="label-xs">Ngày</label>
+                <input type="date" id="bossDateInput" class="input input-xs" />
+              </div>
+            </div>
+            <div class="drawer-grid-2 mt-6">
+              <div>
+                <label class="label-xs">Cộng thêm điểm khác</label>
+                <input type="number" id="extraDropInput" class="input input-xs center" value="0" min="0" step="1" />
+              </div>
+              <div>
+                <label class="label-xs">Ghi đè điểm gốc (để trống = Auto)</label>
+                <input type="number" id="manualBaseInput" class="input input-xs center" placeholder="Auto" min="1" step="1" />
+              </div>
+            </div>
+            <div id="selectedBossNote" class="muted-xs mt-4"></div>
+          </div>
+        </section>
+
+        <!-- 2. 1-ROW RARITY-TINTED DROP PILLS -->
+        <section class="drop-bar">
+          <div id="dropGrid" class="drop-pills-wrap"></div>
+          <button id="btnClearDrops" class="clear-x-btn" title="Đặt lại tất cả đồ rơi về 0">✕</button>
+        </section>
+
+        <!-- 3. 1-LINE RAYCAST-STYLE OCR PASTE STRIP -->
+        <section class="ocr-section">
+          <div class="ocr-strip" id="ocrDropzone" tabindex="0">
+            <div class="ocr-strip-left">
+              <span class="ocr-badge-ic">
+                <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+              </span>
+              <div class="min-w-0">
+                <div class="ocr-strip-title">
+                  <span>Dán ảnh chạm boss</span>
+                  <span class="kbd">Ctrl+V</span>
+                </div>
+                <div class="muted-xs truncate" id="ocrStatusText">Hỗ trợ nhiều ảnh cùng lúc hoặc dán liên tiếp trang 1, 2</div>
+              </div>
+            </div>
+            <div class="ocr-actions">
+              <button id="btnOcrMode" class="btn-outline btn-xs" title="Mới: xóa tick cũ trước khi quét | +Trang 2: cộng thêm khi danh sách dài phải cuộn">Mới</button>
+              <label class="icon-btn sm file-trigger" title="Chọn 1 hoặc nhiều file ảnh">
+                <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <input type="file" id="ocrFileInput" accept="image/*" multiple hidden />
+              </label>
+            </div>
+          </div>
+          <div id="ocrSummaryBar" class="ocr-summary hidden"></div>
+          <div id="ocrUncertainBox" class="ocr-uncertain hidden"></div>
+        </section>
+
+        <!-- 4. SPACIOUS AIRY ROSTER SECTION -->
+        <section class="roster-section">
+          <div class="roster-head">
+            <div class="roster-title-wrap">
+              <span class="roster-title">Người chạm</span>
+              <span class="count-pill"><span id="selectedCount">0</span>/<span id="totalMemberCount">0</span></span>
+            </div>
+            <div class="inline-links">
+              <button id="btnCopyPrev" class="link-btn" title="Lấy lại danh sách người từ con boss vừa chấm">Trước</button>
+              <button id="btnToggleTop5" class="link-btn gold" title="Chọn hoặc bỏ chọn nhanh 5 thành viên đầu bảng (Top 5)">★ T5</button>
+              <button id="btnSelectedOnly" class="link-btn" title="Chỉ hiện những người đang được tick">Đã chọn</button>
+              <button id="btnClearMembers" class="link-btn danger" title="Bỏ chọn toàn bộ">Xóa</button>
+            </div>
+          </div>
+
+          <div class="roster-search-row">
+            <div class="search-box flex-1">
+              <svg class="svg-ic search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input
+                type="text"
+                id="memberSearchInput"
+                class="search-input"
+                placeholder="Tìm tên hoặc biệt danh (Enter để tick)..."
+                autocomplete="off"
+              />
+            </div>
+            <select id="presetSelect" class="input input-xs preset-mini" title="Áp dụng nhanh nhóm/team đã lưu">
+              <option value="">Nhóm ▾</option>
+            </select>
+          </div>
+
+          <div id="malrukHint" class="malruk-banner hidden">
+            <span>✦</span>
+            <span><strong>MALRUK:</strong> OCR tự bật <strong>500k</strong> cho người &gt;500,000 dame (bấm để chỉnh tay).</span>
+          </div>
+
+          <div id="memberGrid" class="member-grid scroll-area">
+            <div class="empty-state">Chưa có danh sách thành viên.</div>
+          </div>
+        </section>
+
+        <!-- Sticky Footer CTA -->
+        <footer class="panel-footer" id="checkinFooter">
+          <button id="btnSubmitBoss" class="btn-cta btn-full" disabled>
+            <span id="submitBtnText" class="truncate">Chọn boss &amp; người chạm để ghi Sheet</span>
+            <span class="kbd-inv">Ctrl+↵</span>
+          </button>
+        </footer>
+      </main>
+
+      <!-- ==================== TAB 3: TIẾN ĐỘ ==================== -->
+      <main id="tab-history" class="tab-panel">
+        <div class="progress-head-block">
+          <div class="progress-top-row">
+            <div class="progress-stat-left">
+              <strong id="historyStats">Chưa kết nối Google Sheets</strong>
+              <span id="progressPercent" class="pct-pill">0%</span>
+            </div>
+            <button id="btnRefreshHistory" class="btn-outline btn-xs">Quét lại</button>
+          </div>
+          <div class="progress-track">
+            <div id="progressBarFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="filter-pills">
+            <button class="filter-pill active" data-hfilter="unfilled" id="btnFilterUnfilled">Chưa (0)</button>
+            <button class="filter-pill" data-hfilter="filled" id="btnFilterFilled">Xong (0)</button>
+            <button class="filter-pill" data-hfilter="all" id="btnFilterAll">Tất cả (0)</button>
+          </div>
+          <input
+            type="text"
+            id="historySearchInput"
+            class="input input-xs mt-6"
+            placeholder="Lọc theo tên boss, giờ hoặc cột (VD: BF, Malruk, 04:)..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div id="historyList" class="history-list scroll-area">
+          <div class="empty-state">Bấm "Quét lại" để kiểm tra trạng thái từng cột boss trên Sheet.</div>
+        </div>
+
+        <footer class="panel-footer">
+          <div id="summaryPreviewText" class="muted-xs" style="margin-bottom: 5px; text-align: center;"></div>
+          <button id="btnBuildSummary" class="btn-cta btn-full">
+            <span id="summaryBtnText">🧮 Tổng kết ngày (Tạo cột TỔNG ĐIỂM)</span>
+          </button>
+        </footer>
+      </main>
+
+      <!-- ==================== TAB 4: CÀI ĐẶT (PUBLIC-READY) ==================== -->
+      <main id="tab-settings" class="tab-panel scroll-area settings-scroll">
+        <!-- 1. Kết nối & OCR -->
+        <details open class="settings-acc">
+          <summary class="acc-summary">
+            <span>1. Kết nối Google Sheets &amp; Gemini OCR</span>
+            <span id="settingsConnBadge" class="acc-badge">Chưa nối</span>
+          </summary>
+          <div class="acc-body">
+            <div class="field">
+              <div class="label-row">
+                <label class="label-xs">Apps Script Web App URL</label>
+                <button id="btnSettingsCopyGs" class="text-link">📋 Copy mã Code.gs</button>
+              </div>
+              <input type="url" id="settingScriptUrl" class="input input-sm" placeholder="https://script.google.com/macros/s/.../exec" />
+            </div>
+            <div class="field mt-6">
+              <label class="label-xs">Mã bảo mật (SECRET_TOKEN — tùy chọn)</label>
+              <input type="password" id="settingSecretToken" class="input input-sm" placeholder="Để trống nếu không đặt" />
+            </div>
+            <div class="field mt-6">
+              <div class="label-row">
+                <label class="label-xs">Gemini API Key (để quét ảnh Ctrl+V)</label>
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-link">Lấy Key ↗</a>
+              </div>
+              <input type="password" id="settingGeminiKey" class="input input-sm" placeholder="AIzaSy..." />
+            </div>
+            <div class="field mt-6">
+              <label class="label-xs">Model Gemini</label>
+              <div class="input-join">
+                <select id="settingGeminiModel" class="input input-sm flex-1">
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Khuyên dùng)</option>
+                  <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                  <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                </select>
+                <button id="btnFetchModels" class="btn-outline btn-xs" title="Tải danh sách model đang hoạt động từ API Key">Tải DS</button>
+              </div>
+            </div>
+            <button id="btnSaveAllSettings" class="btn-cta btn-full mt-8">Lưu kết nối &amp; OCR</button>
+            <div id="connectionStatus" class="muted-xs mt-6"></div>
+          </div>
+        </details>
+
+        <!-- 2. Quy tắc Clan (Giờ đêm, Đồ rơi & Style chữ Sheet) -->
+        <details class="settings-acc">
+          <summary class="acc-summary">
+            <span>2. Giờ đêm, Đồ rơi &amp; Style chữ Sheet</span>
+          </summary>
+          <div class="acc-body">
+            <div class="rule-row">
+              <label class="inline-check-label">
+                <input type="checkbox" id="ruleNightEnabled" checked />
+                <span>Nhân điểm khung đêm</span>
+              </label>
+              <div class="night-hours">
+                <input type="number" id="ruleNightStart" class="input input-xs center" min="0" max="23" value="2" />
+                <span>h –</span>
+                <input type="number" id="ruleNightEnd" class="input input-xs center" min="0" max="24" value="6" />
+                <span>h</span>
+              </div>
+            </div>
+            <label class="label-xs mt-8">Điểm cộng từng loại vật phẩm rơi</label>
+            <div class="drop-pts-grid">
+              <div><span class="muted-xs">Hồn đỏ</span><input type="number" id="ruleDropHonDo" class="input input-xs center" value="1" min="0" /></div>
+              <div><span class="muted-xs">Đồ đỏ</span><input type="number" id="ruleDropDoDo" class="input input-xs center" value="5" min="0" /></div>
+              <div><span class="muted-xs">Hồn tím</span><input type="number" id="ruleDropHonTim" class="input input-xs center" value="10" min="0" /></div>
+              <div><span class="muted-xs">CT/Mực</span><input type="number" id="ruleDropManhCt" class="input input-xs center" value="10" min="0" /></div>
+              <div><span class="muted-xs">Đồ tím</span><input type="number" id="ruleDropDoTim" class="input input-xs center" value="50" min="0" /></div>
+            </div>
+
+            <div class="divider-line"></div>
+            <label class="label-xs">Style chữ ghi lên Google Sheets</label>
+            <div class="style-checks-grid mt-6">
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleBoldHeader" checked />
+                <span>In đậm dòng 2 (Tên boss)</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleBoldDrop" checked />
+                <span>In đậm dòng 3 (Boss drop)</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleBoldScores" />
+                <span>In đậm điểm thành viên</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleColorScores" />
+                <span>Tô màu điểm theo Boss (tắt = #434343)</span>
+              </label>
+            </div>
+            <div class="rule-row mt-6">
+              <span class="muted-xs">Đánh dấu Boss Top 5</span>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <select id="styleTop5Mark" class="input input-xs" style="max-width: 175px;">
+                  <option value="text_top">Ghi chữ "top" (dòng 3)</option>
+                  <option value="red_border">Viền đỏ ô Tên Boss</option>
+                  <option value="bg_fill">Tô màu nền ô Tên Boss</option>
+                  <option value="none">Không đánh dấu</option>
+                </select>
+                <input type="color" id="styleTop5BgColor" class="hidden" value="#fce5cd" title="Chọn màu nền ô Tên Boss Top 5" style="width:26px;height:24px;padding:0;border:1px solid var(--line-strong);border-radius:4px;cursor:pointer;" />
+              </div>
+            </div>
+            <div class="rule-row mt-6">
+              <span class="muted-xs">Cỡ chữ (để trống = giữ mặc định Sheet)</span>
+              <input type="number" id="styleFontSize" class="input input-xs center" style="width: 58px;" min="6" max="36" placeholder="Auto" />
+            </div>
+
+            <button id="btnSaveClanRules" class="btn-outline btn-full mt-8">Lưu quy tắc &amp; Style chữ</button>
+          </div>
+        </details>
+
+        <!-- 3. Quản lý bảng điểm Boss -->
+        <details class="settings-acc">
+          <summary class="acc-summary">
+            <span>3. Bảng điểm &amp; Tên cột Boss (<span id="bossConfigCount">0</span>)</span>
+          </summary>
+          <div class="acc-body">
+            <div class="input-join">
+              <input type="text" id="bossConfigSearch" class="input input-xs flex-1" placeholder="Lọc boss (Murf, 4F, Đầm, 6A, Malruk)..." />
+              <button id="btnAddBoss" class="btn-outline btn-xs">+ Thêm</button>
+              <button id="btnResetBosses" class="btn-outline btn-xs danger">Mặc định</button>
+            </div>
+            <div id="bossConfigList" class="boss-config-list scroll-area mt-6"></div>
+          </div>
+        </details>
+
+        <!-- 4. Nhóm mẫu, Từ điển OCR & Chia sẻ cấu hình Clan (JSON) -->
+        <details class="settings-acc">
+          <summary class="acc-summary">
+            <span>4. Nhóm mẫu, Từ điển OCR &amp; Chia sẻ JSON</span>
+          </summary>
+          <div class="acc-body">
+            <div class="label-row">
+              <span class="label-xs">Nhóm / Team mẫu đã lưu</span>
+              <button id="btnSavePreset" class="text-link">+ Lưu team đang tick ở tab Chấm</button>
+            </div>
+            <div id="settingsPresetList" class="preset-manage-list mt-4"></div>
+
+            <div class="divider-line"></div>
+            <div class="label-row">
+              <span class="label-xs">Từ điển tên OCR đã tự học (<span id="ocrAliasCount">0</span>)</span>
+              <button id="btnClearOcrAliases" class="text-link danger-link">Xóa hết</button>
+            </div>
+            <p class="muted-xs mt-2">
+              Mỗi lần bạn chọn tên đúng cho 1 dòng AI chưa chắc chắn, Extension sẽ ghi nhớ vĩnh viễn tại đây để lần sau tự khớp 100%.
+            </p>
+            <div id="settingsOcrAliasList" class="preset-manage-list mt-4"></div>
+
+            <div class="divider-line"></div>
+            <div class="label-xs">Chia sẻ bảng điểm &amp; luật Clan cho người khác</div>
+            <p class="muted-xs mt-2">
+              Xuất file cấu hình gồm 57 boss, tên cột, điểm đồ rơi, giờ đêm, nhóm mẫu &amp; từ điển OCR (không bao gồm API Key hay URL Sheet cá nhân).
+            </p>
+            <div class="grid-2 mt-6">
+              <button id="btnExportJson" class="btn-outline btn-sm">📤 Xuất JSON</button>
+              <label class="btn-outline btn-sm file-trigger center-flex">
+                📥 Nhập JSON
+                <input type="file" id="inputImportJson" accept=".json,application/json" hidden />
+              </label>
+            </div>
+            <div class="mt-8">
+              <button id="btnReopenOnboarding" class="btn-ghost-link">Mở lại trang hướng dẫn thiết lập ban đầu</button>
+            </div>
+          </div>
+        </details>
+      </main>
+    </div>
+
+    <!-- ==================== ? QUICK GUIDE MODAL (30 SECONDS) ==================== -->
+    <div id="quickGuideModal" class="guide-modal hidden">
+      <div class="guide-sheet">
+        <div class="guide-head">
+          <strong>Hướng dẫn dùng nhanh (30 giây)</strong>
+          <button id="btnCloseGuide" class="icon-btn sm">✕</button>
+        </div>
+        <div class="guide-steps">
+          <div class="guide-step">
+            <span class="step-badge">1</span>
+            <div><strong>Tab "1. Tạo dãy":</strong> Chụp 1 hoặc nhiều ảnh <em>Lịch sử hạ Boss</em> trong game → bấm <span class="kbd">Ctrl+V</span> → bấm <strong>Tạo cột</strong> để dựng sẵn dãy cột trên Sheet.</div>
+          </div>
+          <div class="guide-step">
+            <span class="step-badge">2</span>
+            <div><strong>Tab "2. Chấm":</strong> Chụp danh sách người chạm boss → bấm <span class="kbd">Ctrl+V</span> (dán tiếp nếu phải cuộn) → bấm <span class="kbd">Ctrl+↵</span> để ghi điểm &amp; tự nhảy sang cột kế tiếp.</div>
+          </div>
+          <div class="guide-step">
+            <span class="step-badge">3</span>
+            <div><strong>Tab "Tiến độ":</strong> Kiểm tra cột nào <em>Chưa chấm / Đã chấm</em> (tự nhận cả boss bạn tự gõ tay trên Google Sheets).</div>
+          </div>
+        </div>
+        <div class="guide-foot">
+          <button id="btnGuideOnboarding" class="text-link">Mở lại hướng dẫn cài đặt</button>
+          <button id="btnGuideOk" class="btn-cta btn-sm">Đã hiểu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
