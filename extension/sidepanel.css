@@ -1554,6 +1554,91 @@ body.theme-dark .acc-badge.ok { color: #6ee7b7; }
 }
 .web-update-btn:hover { filter: brightness(0.95); }
 
+/* Version & Update Card (Settings tab) */
+.version-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.version-card.has-update {
+  border-color: rgba(99, 102, 241, 0.55);
+  background: rgba(99, 102, 241, 0.06);
+}
+.version-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.version-card-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.version-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.version-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.version-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.12);
+  color: #4f46e5;
+}
+body.theme-dark .version-badge {
+  background: rgba(129, 140, 248, 0.18);
+  color: #a5b4fc;
+}
+.version-mode-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.version-status {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.version-status.is-latest { color: #059669; }
+body.theme-dark .version-status.is-latest { color: #34d399; }
+.version-status.is-new { color: #4f46e5; font-weight: 600; }
+body.theme-dark .version-status.is-new { color: #a5b4fc; }
+.version-status.is-err { color: #dc2626; }
+.version-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.version-notes {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+.version-notes.hidden { display: none; }
+
 @media (min-width: 680px) {
   body {
     background: var(--subtle);

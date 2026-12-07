@@ -43,7 +43,9 @@ const TIER_MOOD = {
   night: { accent: '#f59e0b', lightTint: 'linear-gradient(135deg, rgba(245,158,11,0.10), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(245,158,11,0.18), rgba(18,21,30,0.96))', tagBg: 'rgba(245,158,11,0.15)', lightTag: '#b45309', darkTag: '#fde68a' }
 };
 
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.6.1';
+const REMOTE_VERSION_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/version.json';
+const LIVE_WEB_APP_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/';
 const WEB_STORAGE_PREFIX = 'l2m_ba_v2_';
 
 function hasChromeStorage() {
@@ -145,6 +147,13 @@ const dom = {
   webUpdateBanner: $('webUpdateBanner'),
   webUpdateText: $('webUpdateText'),
   btnApplyWebUpdate: $('btnApplyWebUpdate'),
+  versionCard: $('versionCard'),
+  appVersionBadge: $('appVersionBadge'),
+  appModePill: $('appModePill'),
+  appUpdateStatus: $('appUpdateStatus'),
+  appUpdateNotes: $('appUpdateNotes'),
+  btnCheckUpdate: $('btnCheckUpdate'),
+  btnForceUpdate: $('btnForceUpdate'),
 
   // Onboarding
   btnOnbTheme: $('btnOnbTheme'),
@@ -427,17 +436,123 @@ function saveStorage(partial) {
   return appStorageSet(partial);
 }
 
-async function checkForWebAppUpdate() {
-  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+function detectRuntimeMode() {
+  if (IS_CHROME_EXT) return { key: 'ext', label: 'Extension offline' };
+  const isIframe = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+  if (isIframe) return { key: 'launcher', label: 'Launcher Side Panel' };
+  const isPwa = window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone;
+  if (isPwa) return { key: 'pwa', label: 'Desktop App' };
+  return { key: 'web', label: 'Web App' };
+}
+
+function initVersionCardUI() {
+  const mode = detectRuntimeMode();
+  if (dom.appVersionBadge) dom.appVersionBadge.textContent = `v${APP_VERSION}`;
+  if (dom.appModePill) dom.appModePill.textContent = mode.label;
+  if (mode.key === 'ext' && dom.btnForceUpdate) {
+    dom.btnForceUpdate.textContent = 'Mở Web ↗';
+    dom.btnForceUpdate.title = 'Mở bản Web App tự cập nhật trên GitHub Pages';
+  }
+}
+
+async function applyWebAppUpdate() {
+  const mode = detectRuntimeMode();
+  if (mode.key === 'ext') {
+    window.open(LIVE_WEB_APP_URL, '_blank', 'noopener');
+    return;
+  }
   try {
-    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const info = await res.json();
-    if (info?.version && info.version !== APP_VERSION) {
-      dom.webUpdateText.textContent = `✨ Có bản mới v${info.version} (hiện tại v${APP_VERSION})`;
-      dom.webUpdateBanner.classList.remove('hidden');
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.update().catch(() => {})));
     }
   } catch (_) {}
+  const url = new URL(location.href);
+  url.searchParams.set('v', String(Date.now()));
+  location.replace(url.toString());
+}
+
+async function checkForWebAppUpdate(manual = false) {
+  const mode = detectRuntimeMode();
+  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  const versionUrl = isHttp
+    ? `./version.json?t=${Date.now()}`
+    : `${REMOTE_VERSION_URL}?t=${Date.now()}`;
+
+  if (manual && dom.btnCheckUpdate) {
+    dom.btnCheckUpdate.disabled = true;
+    dom.btnCheckUpdate.textContent = 'Đang ktra...';
+  }
+  if (dom.appUpdateStatus && manual) {
+    dom.appUpdateStatus.className = 'version-status';
+    dom.appUpdateStatus.textContent = 'Đang kiểm tra phiên bản trên GitHub...';
+  }
+
+  try {
+    const res = await fetch(versionUrl, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const info = await res.json();
+    const remoteVer = String(info?.version || '').trim();
+    const updatedAt = info?.updatedAt ? ` (${info.updatedAt})` : '';
+    const notes = String(info?.notes || '').trim();
+
+    if (dom.appUpdateNotes) {
+      if (notes) {
+        dom.appUpdateNotes.textContent = `Ghi chú bản v${remoteVer || APP_VERSION}: ${notes}`;
+        dom.appUpdateNotes.classList.remove('hidden');
+      } else {
+        dom.appUpdateNotes.classList.add('hidden');
+      }
+    }
+
+    if (remoteVer && remoteVer !== APP_VERSION) {
+      if (dom.webUpdateText) {
+        dom.webUpdateText.textContent = `✨ Có bản mới v${remoteVer} (hiện tại v${APP_VERSION})`;
+      }
+      if (dom.webUpdateBanner) {
+        if (dom.btnApplyWebUpdate && mode.key === 'ext') {
+          dom.btnApplyWebUpdate.textContent = 'Mở Web App ↗';
+        }
+        dom.webUpdateBanner.classList.remove('hidden');
+      }
+      if (dom.versionCard) dom.versionCard.classList.add('has-update');
+      if (dom.appUpdateStatus) {
+        dom.appUpdateStatus.className = 'version-status is-new';
+        dom.appUpdateStatus.textContent = `✨ Có bản mới v${remoteVer}${updatedAt}`;
+      }
+      if (dom.btnForceUpdate) {
+        dom.btnForceUpdate.className = 'btn-cta btn-xs';
+        dom.btnForceUpdate.textContent = mode.key === 'ext' ? 'Mở Web ↗' : `Cập nhật v${remoteVer}`;
+      }
+      if (manual) showToast(`✨ Có bản mới v${remoteVer}! Bấm "Cập nhật" để tải ngay.`, 'info', 3500);
+    } else {
+      if (dom.versionCard) dom.versionCard.classList.remove('has-update');
+      if (dom.appUpdateStatus) {
+        dom.appUpdateStatus.className = 'version-status is-latest';
+        dom.appUpdateStatus.textContent = `✓ Đang ở bản mới nhất${updatedAt}`;
+      }
+      if (dom.btnForceUpdate) {
+        dom.btnForceUpdate.className = 'btn-outline btn-xs';
+        dom.btnForceUpdate.textContent = mode.key === 'ext' ? 'Mở Web ↗' : 'Tải mới';
+      }
+      if (manual) showToast(`✓ Bạn đang dùng bản mới nhất (v${APP_VERSION})!`, 'success', 2500);
+    }
+  } catch (err) {
+    if (dom.appUpdateStatus) {
+      dom.appUpdateStatus.className = 'version-status is-err';
+      dom.appUpdateStatus.textContent = 'Không kiểm tra được phiên bản (kiểm tra mạng).';
+    }
+    if (manual) showToast('Không kết nối được tới máy chủ kiểm tra phiên bản.', 'error', 2800);
+  } finally {
+    if (manual && dom.btnCheckUpdate) {
+      dom.btnCheckUpdate.disabled = false;
+      dom.btnCheckUpdate.textContent = 'Kiểm tra';
+    }
+  }
 }
 
 // ==================== THEME & SCREENS ====================
@@ -3072,17 +3187,15 @@ function bindEvents() {
     showToast('Đã xóa toàn bộ Từ điển OCR', 'info');
   });
 
-  // Web App Auto-Update button
+  // Web App Auto-Update & Manual Check buttons
   if (dom.btnApplyWebUpdate) {
-    dom.btnApplyWebUpdate.addEventListener('click', async () => {
-      try {
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map((k) => caches.delete(k)));
-        }
-      } catch (_) {}
-      location.reload();
-    });
+    dom.btnApplyWebUpdate.addEventListener('click', () => applyWebAppUpdate());
+  }
+  if (dom.btnCheckUpdate) {
+    dom.btnCheckUpdate.addEventListener('click', () => checkForWebAppUpdate(true));
+  }
+  if (dom.btnForceUpdate) {
+    dom.btnForceUpdate.addEventListener('click', () => applyWebAppUpdate());
   }
 
   // Settings — Export / Import JSON
@@ -3129,8 +3242,9 @@ async function init() {
       syncFromGoogleSheets(state.selectedSheet, true);
     }
   }
-  // Kiểm tra phiên bản mới từ GitHub Pages (chỉ chạy ở chế độ Web App / Launcher)
-  checkForWebAppUpdate();
+  // Hiển thị thông tin phiên bản & tự động kiểm tra bản mới từ GitHub Pages
+  initVersionCardUI();
+  checkForWebAppUpdate(false);
 }
 
 init();

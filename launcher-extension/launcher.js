@@ -1,7 +1,7 @@
 // Nếu bạn muốn đóng gói sẵn link cho Clan/Yi để mở lên chạy luôn không cần dán tay,
 // chỉ cần điền link GitHub Pages của bạn vào dòng dưới đây:
 // VD: const DEFAULT_WEB_APP_URL = 'https://ten-cua-ban.github.io/l2m-boss-attendance/';
-const DEFAULT_WEB_APP_URL = '';
+const DEFAULT_WEB_APP_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/';
 
 const appFrame = document.getElementById('appFrame');
 const setupScreen = document.getElementById('setupScreen');

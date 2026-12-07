@@ -1,6 +1,6 @@
 # L2M Boss Attendance — Chấm Công Boss Lineage2M (v2.6.0)
 
-Công cụ tự động hóa chấm công Boss Lineage2M (~120 boss/ngày) ghi thẳng vào **Google Sheets** của Clan — chạy thuần trên trình duyệt (Web App / PWA / Chrome Side Panel).
+Công cụ tự động hóa chấm công Boss Lineage2M (~120 boss/ngày) ghi thẳng vào **Google Sheets** của Clan — chạy thuần trên trình duyệt (Web App / PWA / Chrome Side Panel), **không bao giờ đụng vào game client hay bộ nhớ game**.
 
 ---
 
@@ -17,7 +17,7 @@ Công cụ tự động hóa chấm công Boss Lineage2M (~120 boss/ngày) ghi t
 ## 3 cách sử dụng (tất cả đều miễn phí 100%)
 
 ### Cách 1: Dùng thẳng Web App / Cài thành Desktop App (PWA) — *Không cần cài Extension!*
-1. Mở đường link **GitHub Pages** của dự án: `https://<ten-github>.github.io/<ten-repo>/`
+1. Mở đường link **GitHub Pages** của dự án: https://phcgnguyen19.github.io/l2m-boss-attendance/
 2. Có thể dùng ngay trên trình duyệt, hoặc bấm biểu tượng **Cài đặt ứng dụng (Install App)** ở góc phải thanh địa chỉ Chrome/Edge để tạo icon ngoài Desktop Windows (mở như phần mềm riêng, 0% cảnh báo virus).
 3. Luôn tự động cập nhật bản mới nhất khi có bản phát hành trên GitHub.
 

@@ -46,12 +46,22 @@ $swSnippet = @"
 $html = $html.Replace('  <script type="module" src="sidepanel.js"></script>', $swSnippet)
 [System.IO.File]::WriteAllText((Join-Path $docsDir 'index.html'), $html, $utf8NoBom)
 
-# 5. Cập nhật docs/version.json khớp version
-$verJson = @{
+# 5. Cập nhật docs/version.json khớp version (giữ lại ghi chú notes nếu đã có)
+$verPath = Join-Path $docsDir 'version.json'
+$existingNotes = ''
+if (Test-Path $verPath) {
+  try {
+    $oldVerObj = [System.IO.File]::ReadAllText($verPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    if ($oldVerObj.notes) { $existingNotes = [string]$oldVerObj.notes }
+  } catch {}
+}
+$verMap = [ordered]@{
   version = $ver
   updatedAt = (Get-Date -Format 'yyyy-MM-dd')
-} | ConvertTo-Json
-[System.IO.File]::WriteAllText((Join-Path $docsDir 'version.json'), $verJson, $utf8NoBom)
+}
+if ($existingNotes) { $verMap.notes = $existingNotes }
+$verJson = $verMap | ConvertTo-Json
+[System.IO.File]::WriteAllText($verPath, $verJson, $utf8NoBom)
 
 # 6. Đóng gói lại file .zip bản đầy đủ & bản Launcher vỏ mỏng
 Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -571,7 +571,7 @@
             <div class="divider-line"></div>
             <div class="label-xs">Chia sẻ bảng điểm &amp; luật Clan cho người khác</div>
             <p class="muted-xs mt-2">
-              Xuất file cấu hình gồm 57 boss, tên cột, điểm đồ rơi, giờ đêm, nhóm mẫu &amp; từ điển OCR (không bao gồm API Key hay URL Sheet cá nhân).
+              Xuất file cấu hình gồm 64 boss, tên cột, điểm đồ rơi, giờ đêm, nhóm mẫu &amp; từ điển OCR (không bao gồm API Key hay URL Sheet cá nhân).
             </p>
             <div class="grid-2 mt-6">
               <button id="btnExportJson" class="btn-outline btn-sm">📤 Xuất JSON</button>
@@ -585,6 +585,25 @@
             </div>
           </div>
         </details>
+
+        <!-- Phiên bản & Kiểm tra cập nhật -->
+        <section class="version-card" id="versionCard">
+          <div class="version-card-top">
+            <div class="version-card-info">
+              <div class="version-title-row">
+                <span class="version-label">Phiên bản</span>
+                <span class="version-badge" id="appVersionBadge">v2.6.1</span>
+                <span class="version-mode-pill" id="appModePill">Web App</span>
+              </div>
+              <div class="version-status" id="appUpdateStatus">Đang kiểm tra bản cập nhật...</div>
+            </div>
+            <div class="version-card-actions">
+              <button id="btnCheckUpdate" class="btn-outline btn-xs" title="Kiểm tra xem trên GitHub có bản mới chưa">Kiểm tra</button>
+              <button id="btnForceUpdate" class="btn-outline btn-xs" title="Xóa cache và tải lại bản mới nhất">Tải mới</button>
+            </div>
+          </div>
+          <div class="version-notes hidden" id="appUpdateNotes"></div>
+        </section>
       </main>
     </div>
 
