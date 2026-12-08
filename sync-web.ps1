@@ -29,9 +29,9 @@ Copy-Item -Force (Join-Path $extDir 'icons\*.png') (Join-Path $docsDir 'icons')
 # 4. Tạo docs/index.html từ extension/sidepanel.html kèm thẻ PWA + đăng ký Service Worker
 $html = [System.IO.File]::ReadAllText((Join-Path $extDir 'sidepanel.html'), [System.Text.Encoding]::UTF8)
 $pwaHead = @"
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/png" href="./icons/icon128.png" />
-  <meta name="theme-color" content="#6366f1" />
+  <link rel="manifest" href="./manifest.webmanifest?v=$ver" />
+  <link rel="icon" type="image/png" href="./icons/icon128.png?v=$ver" />
+  <meta name="theme-color" content="#111827" />
   <link rel="stylesheet" href="sidepanel.css" />
 "@
 $html = $html.Replace('  <link rel="stylesheet" href="sidepanel.css" />', $pwaHead)
