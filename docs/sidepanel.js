@@ -43,7 +43,7 @@ const TIER_MOOD = {
   night: { accent: '#f59e0b', lightTint: 'linear-gradient(135deg, rgba(245,158,11,0.10), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(245,158,11,0.18), rgba(18,21,30,0.96))', tagBg: 'rgba(245,158,11,0.15)', lightTag: '#b45309', darkTag: '#fde68a' }
 };
 
-const APP_VERSION = '2.6.2';
+const APP_VERSION = '2.7.0';
 const REMOTE_VERSION_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/version.json';
 const LIVE_WEB_APP_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/';
 const WEB_STORAGE_PREFIX = 'l2m_ba_v2_';
@@ -115,6 +115,9 @@ const state = {
   malruk500kRows: new Set(),
   lastSubmittedRows: [],
   selectedOnlyFilter: false,
+  rulesSubTab: 'bosses',
+  bossTierFilter: 'all',
+  editingBossId: null,
   ocrAliases: {}, // { [normKey]: { raw, memberName } }
   ocrAudit: {
     rawSeen: new Set(),
@@ -288,6 +291,32 @@ const dom = {
   btnSaveAllSettings: $('btnSaveAllSettings'),
   connectionStatus: $('connectionStatus'),
 
+  rulesSubNav: $('rulesSubNav'),
+  bossTierFilter: $('bossTierFilter'),
+  bossEditorDrawer: $('bossEditorDrawer'),
+  bossEditorTitle: $('bossEditorTitle'),
+  btnCloseBossEditor: $('btnCloseBossEditor'),
+  edBossName: $('edBossName'),
+  edBossShort: $('edBossShort'),
+  edBossBase: $('edBossBase'),
+  edBossInvasion: $('edBossInvasion'),
+  edBossTop5: $('edBossTop5'),
+  edBossNightMult: $('edBossNightMult'),
+  edBossTop5Mode: $('edBossTop5Mode'),
+  edBossColorDots: $('edBossColorDots'),
+  edBossColorCustom: $('edBossColorCustom'),
+  btnDeleteBoss: $('btnDeleteBoss'),
+  btnCancelBossEditor: $('btnCancelBossEditor'),
+  btnSaveBossEditor: $('btnSaveBossEditor'),
+  nightTimeline24: $('nightTimeline24'),
+  ruleCalcText: $('ruleCalcText'),
+  ruleCalcNight: $('ruleCalcNight'),
+  ruleCalcResult: $('ruleCalcResult'),
+  btnSaveDropsRules: $('btnSaveDropsRules'),
+  btnStylePresetStd: $('btnStylePresetStd'),
+  btnStylePresetColor: $('btnStylePresetColor'),
+  styleMiniSheet: $('styleMiniSheet'),
+
   ruleNightEnabled: $('ruleNightEnabled'),
   ruleNightStart: $('ruleNightStart'),
   ruleNightEnd: $('ruleNightEnd'),
@@ -314,6 +343,7 @@ const dom = {
   btnSavePreset: $('btnSavePreset'),
   settingsPresetList: $('settingsPresetList'),
   ocrAliasCount: $('ocrAliasCount'),
+  btnSyncOcrCloud: $('btnSyncOcrCloud'),
   btnClearOcrAliases: $('btnClearOcrAliases'),
   settingsOcrAliasList: $('settingsOcrAliasList'),
   btnExportJson: $('btnExportJson'),
@@ -680,10 +710,18 @@ async function syncFromGoogleSheets(
       mergeSheetRecentColumns(data.recentColumns, state.selectedSheet);
     }
 
+    // Tự động hợp nhất Từ điển OCR chung từ Google Sheets (Code.gs v1.7+)
+    if (data.ocrAliases && typeof data.ocrAliases === 'object') {
+      const merged = { ...data.ocrAliases, ...state.ocrAliases };
+      state.ocrAliases = merged;
+      renderOcrAliasList();
+    }
+
     await saveStorage({
       selectedSheet: state.selectedSheet,
       cachedMembers: state.members,
       cachedSheets: state.sheets,
+      ocrAliases: state.ocrAliases,
       history: state.history.slice(0, 150)
     });
 
@@ -1256,12 +1294,47 @@ function updateFooter() {
   }
 }
 
+async function syncOcrAliasesToSheet({ replace = false, silent = true } = {}) {
+  if (!state.scriptUrl) {
+    if (!silent) showToast('Cần kết nối Google Sheets trước!', 'error');
+    return false;
+  }
+  try {
+    const resp = await callAppsScriptPost({
+      action: 'syncOcrAliases',
+      aliases: state.ocrAliases || {},
+      replace
+    });
+    if (resp?.ocrAliases && typeof resp.ocrAliases === 'object') {
+      state.ocrAliases = resp.ocrAliases;
+      await saveStorage({ ocrAliases: state.ocrAliases });
+      renderOcrAliasList();
+    }
+    if (!silent) {
+      const cnt = Object.keys(state.ocrAliases || {}).length;
+      showToast(`☁️ Đã đồng bộ ${cnt} tên Từ điển OCR lên Google Sheets!`, 'success', 3000);
+    }
+    return true;
+  } catch (err) {
+    if (!silent) {
+      showToast(
+        'Chưa đồng bộ được OCR lên Sheet (cần cập nhật Code.gs v1.7 mới nhất).',
+        'info',
+        3800
+      );
+    }
+    return false;
+  }
+}
+
 async function learnOcrAlias(rawName, memberName) {
   const key = normalizeForOCR(rawName) || stripAccents(rawName);
   if (!key || !memberName) return;
   state.ocrAliases[key] = { raw: String(rawName).trim(), memberName };
   await saveStorage({ ocrAliases: state.ocrAliases });
   renderOcrAliasList();
+  // Đẩy ngầm lên Google Sheets dùng chung nếu đã bật Code.gs v1.7+
+  syncOcrAliasesToSheet({ replace: false, silent: true });
 }
 
 function renderOcrSummary() {
@@ -1426,6 +1499,7 @@ function computeDaySummaryStats() {
   const totalBossCount = state.sheetColumns.length;
   const top5ColLetters = [];
   let top5QuotaCount = 0;
+  let fullDayScore = 0;
 
   for (const col of state.sheetColumns) {
     const boss = matchBossByName(col.bossTitle, state.bosses);
@@ -1444,9 +1518,30 @@ function computeDaySummaryStats() {
     if (inTop5Quota) {
       top5QuotaCount += 1;
     }
+
+    // Tính tổng điểm 100% full boss trong ngày (hữu ích cho nhóm Full Lương)
+    const sheetMax = Number(col.maxMemberScore);
+    if (Number.isFinite(sheetMax) && sheetMax > 0) {
+      fullDayScore += sheetMax;
+    } else if (boss) {
+      const parsedDrop = parseRow3DropNote(col.dropNote || '');
+      const isInvBoss = /\bxl\b/i.test(String(col.bossTitle || '')) || state.invasionEnemy;
+      const calc = calculateBossScore(boss, {
+        dropCounts: parsedDrop.dropCounts,
+        extraDropPoints: 0,
+        timeStr: col.time || '',
+        invasionEnemy: isInvBoss,
+        multOverride: parsedDrop.multOverride || 'auto',
+        clanRules: state.clanRules
+      });
+      fullDayScore += Number(calc.regular) || 0;
+    } else {
+      const fallbackVal = Number(col.sampleScore);
+      if (Number.isFinite(fallbackVal) && fallbackVal > 0) fullDayScore += fallbackVal;
+    }
   }
 
-  return { totalBossCount, top5QuotaCount, top5ColLetters };
+  return { totalBossCount, top5QuotaCount, top5ColLetters, fullDayScore: Math.round(fullDayScore) };
 }
 
 function updateSummaryPreview() {
@@ -1459,7 +1554,9 @@ function updateSummaryPreview() {
     dom.btnBuildSummary.disabled = true;
     return;
   }
-  dom.summaryPreviewText.textContent = `Tổng ngày: ${stats.totalBossCount}(${stats.top5QuotaCount}) · Công thức SUM Top 5 gồm ${stats.top5ColLetters.length} cột`;
+  const unfilled = state.sheetColumns.filter((c) => c.filledCount === 0).length;
+  const warnTxt = unfilled > 0 ? ` · ⚠ ${unfilled} cột trống` : '';
+  dom.summaryPreviewText.textContent = `Tổng ngày: ${stats.totalBossCount}(${stats.top5QuotaCount}) · Full 100%: ${stats.fullDayScore}đ${warnTxt}`;
   dom.btnBuildSummary.disabled = false;
 }
 
@@ -1479,14 +1576,24 @@ async function handleBuildSummary() {
   try {
     await syncFromGoogleSheets(state.selectedSheet, true, { keepCurrentSelection: true });
     const stats = computeDaySummaryStats();
-    const unfilledCount = state.sheetColumns.filter((c) => c.filledCount === 0).length;
+    const unfilledCols = state.sheetColumns.filter((c) => c.filledCount === 0);
+    let unfilledNote = '';
+    if (unfilledCols.length > 0) {
+      const sampleList = unfilledCols
+        .slice(0, 6)
+        .map((c) => `${c.colLetter}: ${c.bossTitle}`)
+        .join(', ');
+      const more = unfilledCols.length > 6 ? ` (+${unfilledCols.length - 6} cột nữa)` : '';
+      unfilledNote = `\n\n⚠ Cảnh báo: Còn ${unfilledCols.length} cột 0 người chạm (${sampleList}${more}).`;
+    }
 
     const confirmMsg =
       `Tạo/cập nhật cột TỔNG ĐIỂM cuối ngày cho tab "${state.selectedSheet}"?\n\n` +
       `• Dòng 3 tổng boss: ${stats.totalBossCount}(${stats.top5QuotaCount})\n` +
+      `• Điểm Full ngày (100% Boss): ${stats.fullDayScore}đ\n` +
       `• Công thức Top 5: =SUM(${stats.top5ColLetters.length} cột Boss Top 5)\n` +
       `• Công thức Mem thường: =SUM(tất cả ${stats.totalBossCount} cột)` +
-      (unfilledCount > 0 ? `\n\n⚠ Lưu ý: Hiện còn ${unfilledCount} cột chưa điền điểm.` : '');
+      unfilledNote;
 
     if (!confirm(confirmMsg)) return;
 
@@ -1499,9 +1606,9 @@ async function handleBuildSummary() {
     });
 
     showToast(
-      `✓ Đã tạo cột TỔNG ĐIỂM (${resp.summaryColLetter}): ${resp.totalBossCount}(${resp.top5QuotaCount})!`,
+      `✓ Đã tạo cột TỔNG ĐIỂM (${resp.summaryColLetter}): ${resp.totalBossCount}(${resp.top5QuotaCount}) · Full ngày: ${stats.fullDayScore}đ!`,
       'success',
-      4500
+      5000
     );
   } catch (err) {
     showToast(`Lỗi tổng kết ngày: ${err.message}`, 'error', 4500);
@@ -1658,7 +1765,110 @@ async function clearColumnScoresOnly(col) {
   }
 }
 
-// ==================== SETTINGS: BOSS CONFIG & CLAN RULES ====================
+// ==================== TAB 4: LUẬT & BOSS (v2.7.0) ====================
+function switchRulesSubTab(subName) {
+  state.rulesSubTab = subName;
+  document.querySelectorAll('#rulesSubNav .rsub-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.rsub === subName);
+  });
+  ['bosses', 'drops', 'style'].forEach((k) => {
+    const el = document.getElementById(`rulesSub-${k}`);
+    if (el) el.classList.toggle('hidden', k !== subName);
+  });
+  if (subName === 'drops') renderNightTimelineAndCalc();
+  if (subName === 'style') renderStyleMiniSheet();
+}
+
+function renderNightTimelineAndCalc() {
+  if (dom.nightTimeline24) {
+    const on = dom.ruleNightEnabled.checked;
+    const st = Math.max(0, Math.min(23, Number(dom.ruleNightStart.value) || 0));
+    const en = Math.max(0, Math.min(24, Number(dom.ruleNightEnd.value) || 0));
+    let html = '';
+    for (let h = 0; h < 24; h++) {
+      const isN = on && (st < en ? (h >= st && h < en) : (h >= st || h < en));
+      html += `<div class="nt-hr ${isN ? 'is-night' : ''}" title="${h}:00"></div>`;
+    }
+    dom.nightTimeline24.innerHTML = html;
+  }
+  if (dom.ruleCalcText && dom.ruleCalcResult) {
+    const doDo = Math.max(0, Number(dom.ruleDropDoDo.value) || 0);
+    const isNight = dom.ruleNightEnabled.checked && Boolean(dom.ruleCalcNight?.checked);
+    const mult = isNight ? 2 : 1;
+    const sampleBoss = state.bosses.find((b) => b.id === 'phoenix') || state.bosses[0];
+    const base = sampleBoss ? Number(sampleBoss.base) || 30 : 30;
+    const bName = sampleBoss ? sampleBoss.shortName : 'Phoenix';
+    const total = (base + doDo) * mult;
+    dom.ruleCalcText.textContent = `${bName} (${base}đ) + 1 Đồ đỏ (+${doDo}đ)${isNight ? ' × Giờ đêm (x2)' : ''}`;
+    dom.ruleCalcResult.textContent = `${total}đ`;
+  }
+}
+
+function renderStyleMiniSheet() {
+  if (!dom.styleMiniSheet) return;
+  const boldHead = dom.styleBoldHeader.checked;
+  const boldDrop = dom.styleBoldDrop.checked;
+  const boldScore = dom.styleBoldScores.checked;
+  const colorScore = dom.styleColorScores.checked;
+  const top5Mark = dom.styleTop5Mark.value || 'text_top';
+  const top5Bg = dom.styleTop5BgColor.value || '#fce5cd';
+  const rawFs = Number(dom.styleFontSize.value);
+  const fSize = rawFs >= 6 && rawFs <= 36 ? `${Math.min(14, Math.max(9, rawFs))}px` : '10.5px';
+
+  const cols = [
+    { title: 'Phoenix\n00:18', color: '#9900ff', xl: false, top5: true, drop: '1 Đỏ', dropBg: '#ea9999', t5Val: 2, memVal: 35 },
+    { title: 'Rồng XL\n12:33', color: '#ff0000', xl: true, top5: true, drop: '1 MMN', dropBg: '#b4a7d6', t5Val: 2, memVal: 40 },
+    { title: 'Glaki\n03:29', color: '#0000ff', xl: false, top5: true, drop: 'x2', dropBg: '#d9ead3', t5Val: 2, memVal: 10 },
+    { title: 'Randor\n16:06', color: '#6aa84f', xl: false, top5: false, drop: '', dropBg: '#ffffff', t5Val: '', memVal: 3 }
+  ];
+
+  const row2 =
+    `<tr><td class="ms-col-name" style="background:#c9daf8;text-align:center;">Tên/boss</td>` +
+    cols
+      .map((c) => {
+        let bg = c.xl ? '#fce5cd' : '#f8fafc';
+        let border = '';
+        if (c.top5 && top5Mark === 'bg_fill' && !c.xl) bg = top5Bg;
+        if (c.top5 && top5Mark === 'red_border') border = 'border:2px solid #ff0000;';
+        return `<td style="color:${c.color};background:${bg};font-weight:${boldHead ? 700 : 400};font-size:${fSize};${border}">${c.title}</td>`;
+      })
+      .join('') +
+    `</tr>`;
+
+  const row3 =
+    `<tr><td class="ms-col-name" style="background:#c9daf8;text-align:center;">Boss drop</td>` +
+    cols
+      .map((c) => {
+        let txt = c.drop;
+        if (c.top5 && top5Mark === 'text_top') txt = txt ? `${txt}\ntop` : 'top';
+        return `<td style="background:${c.dropBg};color:#434343;font-weight:${boldDrop ? 700 : 400};font-size:${fSize};">${txt}</td>`;
+      })
+      .join('') +
+    `</tr>`;
+
+  const rowT5 =
+    `<tr><td class="ms-col-name t5">★ Top 5</td>` +
+    cols
+      .map((c) => {
+        const scColor = colorScore ? c.color : '#434343';
+        return `<td style="color:${scColor};font-weight:${boldScore ? 700 : 400};font-size:${fSize};">${c.t5Val}</td>`;
+      })
+      .join('') +
+    `</tr>`;
+
+  const rowMem =
+    `<tr><td class="ms-col-name">Thành viên</td>` +
+    cols
+      .map((c) => {
+        const scColor = colorScore ? c.color : '#434343';
+        return `<td style="color:${scColor};font-weight:${boldScore ? 700 : 400};font-size:${fSize};">${c.memVal}</td>`;
+      })
+      .join('') +
+    `</tr>`;
+
+  dom.styleMiniSheet.innerHTML = row2 + row3 + rowT5 + rowMem;
+}
+
 function renderClanRulesInputs() {
   dom.ruleNightEnabled.checked = Boolean(state.clanRules.nightEnabled);
   dom.ruleNightStart.value = state.clanRules.nightStartHour ?? 2;
@@ -1677,46 +1887,105 @@ function renderClanRulesInputs() {
   dom.styleTop5BgColor.value = state.sheetStyle.top5BgColor || '#fce5cd';
   dom.styleTop5BgColor.classList.toggle('hidden', dom.styleTop5Mark.value !== 'bg_fill');
   dom.styleFontSize.value = state.sheetStyle.fontSize || '';
+
+  renderNightTimelineAndCalc();
+  renderStyleMiniSheet();
+}
+
+function classifyBossColorBucket(b) {
+  const c = String(b.sheetColor || '').toLowerCase();
+  if (c === '#9900ff') return 'purple';
+  if (c === '#ff0000') return 'red';
+  if (c === '#0000ff') return 'blue';
+  if (c === '#6aa84f') return 'green';
+  return 'white';
+}
+
+function openBossEditor(boss = null) {
+  state.editingBossId = boss ? boss.id : '__new__';
+  dom.bossEditorTitle.textContent = boss ? `✏️ Sửa Boss: ${boss.name}` : '➕ Thêm Boss mới';
+  dom.edBossName.value = boss ? boss.name : '';
+  dom.edBossShort.value = boss ? boss.shortName : '';
+  dom.edBossBase.value = boss ? boss.base : 10;
+  dom.edBossInvasion.value = boss && boss.invasion != null ? boss.invasion : '';
+  dom.edBossTop5.value = boss && boss.top5Base != null ? boss.top5Base : '';
+  dom.edBossNightMult.value = String(boss?.nightMult || 2);
+  dom.edBossTop5Mode.value = boss?.top5Tag ? 'required' : (boss?.top5CountInSum || boss?.top5Base != null) ? 'special' : 'none';
+
+  const color = (boss?.sheetColor || '#434343').toLowerCase();
+  dom.edBossColorCustom.value = /^#[0-9a-f]{6}$/i.test(color) ? color : '#434343';
+  dom.edBossColorDots.querySelectorAll('.cdot').forEach((d) => {
+    d.classList.toggle('active', d.dataset.color === color);
+  });
+  dom.btnDeleteBoss.classList.toggle('hidden', !boss);
+  dom.bossEditorDrawer.classList.remove('hidden');
+  dom.edBossName.focus();
+}
+
+function closeBossEditor() {
+  state.editingBossId = null;
+  dom.bossEditorDrawer.classList.add('hidden');
 }
 
 function renderBossConfigList() {
   dom.bossConfigCount.textContent = state.bosses.length;
   const q = stripAccents(dom.bossConfigSearch.value);
-  const filtered = state.bosses.filter(
-    (b) => !q || stripAccents(b.name).includes(q) || stripAccents(b.shortName).includes(q)
-  );
+  const tf = state.bossTierFilter || 'all';
+
+  const filtered = state.bosses.filter((b) => {
+    if (q && !(stripAccents(b.name).includes(q) || stripAccents(b.shortName).includes(q))) return false;
+    if (tf === 'top5') return Boolean(b.top5Tag || b.top5CountInSum || b.top5Base != null);
+    if (tf !== 'all') return classifyBossColorBucket(b) === tf;
+    return true;
+  });
 
   dom.bossConfigList.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'bt-row bt-head';
+  head.innerHTML = `
+    <span></span>
+    <span>Tên Boss (Màu chữ Sheet)</span>
+    <span>Cột</span>
+    <span>Mem</span>
+    <span class="bt-wide-only">XL</span>
+    <span class="bt-wide-only">Top 5</span>
+    <span></span>
+  `;
+  dom.bossConfigList.appendChild(head);
+
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'Không tìm thấy boss khớp bộ lọc.';
+    dom.bossConfigList.appendChild(empty);
+    return;
+  }
+
   for (const b of filtered) {
+    const color = b.sheetColor || '#434343';
+    const isReq = Boolean(b.top5Tag);
+    const isSp = !isReq && Boolean(b.top5CountInSum || b.top5Base != null);
+    const t5Tag = isReq
+      ? '<span class="bt-t5-tag">★ TOP 5</span>'
+      : isSp
+        ? '<span class="bt-t5-tag sp">★ Top5 ĐB</span>'
+        : '';
+
     const row = document.createElement('div');
-    row.className = 'boss-config-row';
+    row.className = 'bt-row';
     row.innerHTML = `
-      <div class="boss-config-top">
-        <strong class="truncate">${escapeHtml(b.name)}</strong>
-        <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);flex-shrink:0">
-          Cột:
-          <input type="text" class="input input-xs center" style="width:68px" data-field="shortName" value="${escapeHtml(b.shortName)}" />
-        </label>
+      <span class="bt-swatch" style="background:${escapeHtml(color)}"></span>
+      <div class="min-w-0">
+        <div class="bt-name truncate" style="color:${escapeHtml(color)}">${escapeHtml(b.name)}</div>
+        <div class="bt-sub">Đêm x${b.nightMult || 2}${t5Tag ? ' · ' + t5Tag : ''}</div>
       </div>
-      <div class="boss-config-inputs">
-        <label>Cơ bản<input type="number" class="input input-xs center" data-field="base" value="${b.base}" /></label>
-        <label>Xâm lược<input type="number" class="input input-xs center" data-field="invasion" value="${b.invasion ?? ''}" placeholder="—" /></label>
-        <label>Đêm (x?)<input type="number" class="input input-xs center" data-field="nightMult" value="${b.nightMult || 2}" min="1" max="10" /></label>
-        <label>Top 5<input type="number" class="input input-xs center" data-field="top5Base" value="${b.top5Base ?? ''}" placeholder="—" /></label>
-      </div>
+      <div class="truncate" style="font-weight:700">${escapeHtml(b.shortName)}</div>
+      <div><strong>${b.base}đ</strong></div>
+      <div class="bt-wide-only muted-xs">${b.invasion != null ? `${b.invasion}đ` : '—'}</div>
+      <div class="bt-wide-only">${b.top5Base != null ? `<strong>${b.top5Base}</strong>` : '—'}</div>
+      <div><button type="button" class="btn-outline btn-xs">Sửa</button></div>
     `;
-    row.querySelectorAll('input').forEach((inp) => {
-      inp.addEventListener('change', async () => {
-        const f = inp.dataset.field;
-        const val = inp.value.trim();
-        if (f === 'shortName') { if (val) b.shortName = val; }
-        else if (f === 'base' || f === 'nightMult') b[f] = Number(val) || 1;
-        else b[f] = val === '' ? null : Number(val);
-        await saveStorage({ bosses: state.bosses });
-        updateScorePreview();
-        showToast(`Đã lưu "${b.shortName}"`, 'success', 1400);
-      });
-    });
+    row.addEventListener('click', () => openBossEditor(b));
     dom.bossConfigList.appendChild(row);
   }
 }
@@ -2167,9 +2436,12 @@ async function deleteHistoryColumn(item) {
 // ==================== TAB NAVIGATION (SLIDING PILL) ====================
 function switchTab(tabName) {
   state.activeTab = tabName;
-  const idxMap = { batch: 0, checkin: 1, history: 2, settings: 3 };
+  const idxMap = { batch: 0, checkin: 1, history: 2, rules: 3, settings: 4 };
   const idx = idxMap[tabName] ?? 1;
   dom.segIndicator.style.transform = `translateX(${idx * 100}%)`;
+
+  // Tự mở rộng khung Web App khi xem Luật & Boss hoặc Tiến độ
+  document.body.classList.toggle('wide-tab-active', tabName === 'rules' || tabName === 'history');
 
   document.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabName);
@@ -2185,9 +2457,11 @@ function switchTab(tabName) {
       syncFromGoogleSheets(state.selectedSheet, true, { keepCurrentSelection: true });
     }
   }
-  if (tabName === 'settings') {
+  if (tabName === 'rules') {
     renderClanRulesInputs();
     renderBossConfigList();
+  }
+  if (tabName === 'settings') {
     renderPresets();
     renderOcrAliasList();
   }
@@ -3100,12 +3374,41 @@ function bindEvents() {
     }
   });
 
-  // Settings — Clan Rules & Sheet Text Style
-  dom.styleTop5Mark.addEventListener('change', () => {
-    dom.styleTop5BgColor.classList.toggle('hidden', dom.styleTop5Mark.value !== 'bg_fill');
+  // Tab Luật & Boss — Sub-tab navigation
+  if (dom.rulesSubNav) {
+    dom.rulesSubNav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.rsub-btn');
+      if (btn) switchRulesSubTab(btn.dataset.rsub);
+    });
+  }
+
+  // Tab Luật & Boss — Night timeline, Drop steppers & live calculator
+  document.querySelectorAll('.step-btn[data-step-target]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const inp = $(btn.dataset.stepTarget);
+      if (!inp) return;
+      const nextVal = Math.max(0, (Number(inp.value) || 0) + (Number(btn.dataset.delta) || 0));
+      inp.value = nextVal;
+      renderNightTimelineAndCalc();
+    });
+  });
+  [
+    dom.ruleNightEnabled,
+    dom.ruleNightStart,
+    dom.ruleNightEnd,
+    dom.ruleDropHonDo,
+    dom.ruleDropDoDo,
+    dom.ruleDropHonTim,
+    dom.ruleDropManhCt,
+    dom.ruleDropDoTim,
+    dom.ruleCalcNight
+  ].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('input', renderNightTimelineAndCalc);
+    el.addEventListener('change', renderNightTimelineAndCalc);
   });
 
-  dom.btnSaveClanRules.addEventListener('click', async () => {
+  async function saveAllClanRulesAndStyle(toastMsg) {
     state.clanRules = {
       nightEnabled: dom.ruleNightEnabled.checked,
       nightStartHour: Math.max(0, Math.min(23, Number(dom.ruleNightStart.value) || 0)),
@@ -3130,7 +3433,6 @@ function bindEvents() {
       fontSize: fsNum && fsNum >= 6 && fsNum <= 36 ? fsNum : null
     };
     await saveStorage({ clanRules: state.clanRules, sheetStyle: state.sheetStyle });
-    // Cập nhật lại dòng dropNote trong danh sách Tạo dãy (nếu đang mở) theo chế độ đánh dấu Top 5 mới
     for (const item of state.batchItems) {
       const b = state.bosses.find((x) => x.id === item.bossId) || null;
       item.dropNote = computeAutoDropNoteForBatch(b, item.time, item.dropNote);
@@ -3138,45 +3440,181 @@ function bindEvents() {
     renderBatchList();
     renderDrops();
     updateScorePreview();
-    showToast('✓ Đã lưu quy tắc Clan & Style chữ Sheet', 'success');
+    showToast(toastMsg || '✓ Đã lưu quy tắc & Style chữ Sheet', 'success');
+  }
+
+  if (dom.btnSaveDropsRules) {
+    dom.btnSaveDropsRules.addEventListener('click', () =>
+      saveAllClanRulesAndStyle('✓ Đã lưu Giờ đêm & Điểm đồ rơi')
+    );
+  }
+
+  // Style live preview + neutral 1-click presets
+  [
+    dom.styleBoldHeader,
+    dom.styleBoldDrop,
+    dom.styleBoldScores,
+    dom.styleColorScores,
+    dom.styleTop5Mark,
+    dom.styleTop5BgColor,
+    dom.styleFontSize
+  ].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('change', () => {
+      dom.styleTop5BgColor.classList.toggle('hidden', dom.styleTop5Mark.value !== 'bg_fill');
+      renderStyleMiniSheet();
+    });
+    el.addEventListener('input', renderStyleMiniSheet);
   });
 
-  // Settings — Boss editor
-  dom.bossConfigSearch.addEventListener('input', renderBossConfigList);
-  dom.btnAddBoss.addEventListener('click', async () => {
-    const name = prompt('Tên Boss mới:');
-    if (!name || !name.trim()) return;
-    const shortName = prompt('Tên ngắn ghi lên cột:', name.trim()) || name.trim();
-    const base = Number(prompt('Điểm cơ bản:', '10')) || 10;
-    const invRaw = prompt('Điểm Xâm lược (bỏ trống nếu không có):', '15');
-    const nightMult = Number(prompt('Hệ số giờ đêm (2 hoặc 4):', '2')) || 2;
-    state.bosses.unshift({
-      id: `custom_${Date.now()}`,
-      name: name.trim(),
-      shortName: shortName.trim(),
-      aliases: [name.trim().toLowerCase(), shortName.trim().toLowerCase()],
-      tier: base <= 1 ? 'blue_small' : base <= 3 ? 'blue_mid' : 'red',
-      base,
-      invasion: invRaw && invRaw.trim() !== '' ? Number(invRaw) : null,
-      nightMult,
-      top5Required: base >= 5,
-      sheetColor: base <= 1 ? '#434343' : base <= 3 ? '#6aa84f' : base <= 5 ? '#0000ff' : base < 20 ? '#ff0000' : '#9900ff'
+  if (dom.btnStylePresetStd) {
+    dom.btnStylePresetStd.addEventListener('click', () => {
+      dom.styleBoldHeader.checked = true;
+      dom.styleBoldDrop.checked = true;
+      dom.styleBoldScores.checked = false;
+      dom.styleColorScores.checked = false;
+      dom.styleTop5Mark.value = 'text_top';
+      dom.styleTop5BgColor.classList.add('hidden');
+      renderStyleMiniSheet();
     });
-    await saveStorage({ bosses: state.bosses });
-    renderBossConfigList();
-    showToast(`✓ Đã thêm "${name.trim()}"`, 'success');
-  });
+  }
+  if (dom.btnStylePresetColor) {
+    dom.btnStylePresetColor.addEventListener('click', () => {
+      dom.styleBoldHeader.checked = true;
+      dom.styleBoldDrop.checked = true;
+      dom.styleBoldScores.checked = false;
+      dom.styleColorScores.checked = true;
+      dom.styleTop5Mark.value = 'red_border';
+      dom.styleTop5BgColor.classList.add('hidden');
+      renderStyleMiniSheet();
+    });
+  }
+
+  dom.btnSaveClanRules.addEventListener('click', () =>
+    saveAllClanRulesAndStyle('✓ Đã lưu Style chữ Google Sheets')
+  );
+
+  // Tab Luật & Boss — Tier filter & Inline Boss Editor Drawer
+  if (dom.bossTierFilter) {
+    dom.bossTierFilter.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tchip');
+      if (!btn) return;
+      state.bossTierFilter = btn.dataset.tier || 'all';
+      dom.bossTierFilter.querySelectorAll('.tchip').forEach((c) => {
+        c.classList.toggle('active', c === btn);
+      });
+      renderBossConfigList();
+    });
+  }
+  dom.bossConfigSearch.addEventListener('input', renderBossConfigList);
+  dom.btnAddBoss.addEventListener('click', () => openBossEditor(null));
+  if (dom.btnCloseBossEditor) dom.btnCloseBossEditor.addEventListener('click', closeBossEditor);
+  if (dom.btnCancelBossEditor) dom.btnCancelBossEditor.addEventListener('click', closeBossEditor);
+
+  if (dom.edBossColorDots) {
+    dom.edBossColorDots.addEventListener('click', (e) => {
+      const dot = e.target.closest('.cdot');
+      if (!dot) return;
+      dom.edBossColorDots.querySelectorAll('.cdot').forEach((d) => d.classList.toggle('active', d === dot));
+      dom.edBossColorCustom.value = dot.dataset.color;
+    });
+    dom.edBossColorCustom.addEventListener('input', () => {
+      const c = dom.edBossColorCustom.value.toLowerCase();
+      dom.edBossColorDots.querySelectorAll('.cdot').forEach((d) => d.classList.toggle('active', d.dataset.color === c));
+    });
+  }
+
+  if (dom.btnSaveBossEditor) {
+    dom.btnSaveBossEditor.addEventListener('click', async () => {
+      const name = dom.edBossName.value.trim();
+      if (!name) {
+        showToast('Vui lòng nhập Tên Boss!', 'error');
+        dom.edBossName.focus();
+        return;
+      }
+      const shortName = dom.edBossShort.value.trim() || name;
+      const base = Math.max(0, Number(dom.edBossBase.value) || 0);
+      const invRaw = dom.edBossInvasion.value.trim();
+      const invasion = invRaw === '' ? null : Math.max(0, Number(invRaw) || 0);
+      const t5Raw = dom.edBossTop5.value.trim();
+      const top5Base = t5Raw === '' ? null : Math.max(0, Number(t5Raw) || 0);
+      const nightMult = Math.max(1, Number(dom.edBossNightMult.value) || 2);
+      const t5Mode = dom.edBossTop5Mode.value || 'none';
+      const top5Tag = t5Mode === 'required';
+      const top5CountInSum = t5Mode === 'required' || t5Mode === 'special';
+      const sheetColor = dom.edBossColorCustom.value || '#434343';
+
+      if (state.editingBossId && state.editingBossId !== '__new__') {
+        const b = state.bosses.find((x) => x.id === state.editingBossId);
+        if (b) {
+          b.name = name;
+          b.shortName = shortName;
+          b.base = base;
+          b.invasion = invasion;
+          b.top5Base = top5Base;
+          b.nightMult = nightMult;
+          b.top5Tag = top5Tag;
+          b.top5CountInSum = top5CountInSum;
+          b.top5Required = top5Tag;
+          b.sheetColor = sheetColor;
+        }
+      } else {
+        state.bosses.unshift({
+          id: `custom_${Date.now()}`,
+          name,
+          shortName,
+          aliases: [name.toLowerCase(), shortName.toLowerCase()],
+          tier: base <= 1 ? 'blue_small' : base <= 3 ? 'blue_mid' : 'red',
+          base,
+          invasion,
+          nightMult,
+          top5Base,
+          top5Tag,
+          top5CountInSum,
+          top5Required: top5Tag,
+          sheetColor
+        });
+      }
+      await saveStorage({ bosses: state.bosses });
+      closeBossEditor();
+      renderBossConfigList();
+      updateScorePreview();
+      showToast(`✓ Đã lưu Boss "${shortName}"`, 'success', 2000);
+    });
+  }
+
+  if (dom.btnDeleteBoss) {
+    dom.btnDeleteBoss.addEventListener('click', async () => {
+      if (!state.editingBossId || state.editingBossId === '__new__') return;
+      const b = state.bosses.find((x) => x.id === state.editingBossId);
+      if (!b || !confirm(`Xóa boss "${b.name}" khỏi danh sách?`)) return;
+      state.bosses = state.bosses.filter((x) => x.id !== state.editingBossId);
+      await saveStorage({ bosses: state.bosses });
+      closeBossEditor();
+      renderBossConfigList();
+      updateScorePreview();
+      showToast(`Đã xóa "${b.name}"`, 'info');
+    });
+  }
 
   dom.btnResetBosses.addEventListener('click', async () => {
-    if (!confirm('Khôi phục bảng điểm 57 boss về mặc định?')) return;
+    if (!confirm(`Khôi phục bảng điểm ${DEFAULT_BOSSES.length} boss về mặc định?`)) return;
     state.bosses = structuredClone(DEFAULT_BOSSES);
     await saveStorage({ bosses: state.bosses });
+    closeBossEditor();
     renderBossConfigList();
     updateScorePreview();
     showToast('Đã khôi phục mặc định', 'info');
   });
 
-  // Settings — OCR Alias Dictionary
+  // Settings — OCR Alias Dictionary + Shared Sheet Sync
+  if (dom.btnSyncOcrCloud) {
+    dom.btnSyncOcrCloud.addEventListener('click', async () => {
+      dom.btnSyncOcrCloud.disabled = true;
+      await syncOcrAliasesToSheet({ replace: false, silent: false });
+      dom.btnSyncOcrCloud.disabled = false;
+    });
+  }
   dom.btnClearOcrAliases.addEventListener('click', async () => {
     const count = Object.keys(state.ocrAliases || {}).length;
     if (count === 0) return;
@@ -3184,6 +3622,7 @@ function bindEvents() {
     state.ocrAliases = {};
     await saveStorage({ ocrAliases: {} });
     renderOcrAliasList();
+    syncOcrAliasesToSheet({ replace: true, silent: true });
     showToast('Đã xóa toàn bộ Từ điển OCR', 'info');
   });
 

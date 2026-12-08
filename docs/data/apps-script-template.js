@@ -1,13 +1,14 @@
-// Tự động đồng bộ từ apps-script/Code.gs (v1.6) để hỗ trợ nút Copy 1-click trong Extension
+// Tự động đồng bộ từ apps-script/Code.gs (v1.7)
 export const APPS_SCRIPT_CODE = `/**
  * @OnlyCurrentDoc
  *
- * L2M Boss Attendance - Google Apps Script Web App (v1.6)
+ * L2M Boss Attendance - Google Apps Script Web App (v1.7)
  * Hỗ trợ đầy đủ:
  *   1. Chấm trực tiếp vào dãy cột boss đã tạo sẵn trên Sheet (Hàng đợi cột chưa chấm)
  *   2. Tự tạo cột mới ở cuối bảng + Tạo hàng loạt cột
  *   3. Tự động tô màu nền hàng Boss drop & màu chữ chuẩn Clan
  *   4. Tạo cột TỔNG ĐIỂM cuối ngày (=SUM toàn bộ cho Mem, =SUM riêng các cột Boss Top 5 cho Top 5)
+ *   5. Đồng bộ Từ điển OCR tự học dùng chung giữa các người chấm (PropertiesService)
  */
 
 // ==================== CẤU HÌNH ====================
@@ -66,6 +67,9 @@ function doPost(e) {
     if (action === 'buildSummary') {
       return jsonResponse_(handleBuildSummary_(body));
     }
+    if (action === 'syncOcrAliases') {
+      return jsonResponse_(handleSyncOcrAliases_(body));
+    }
 
     return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action });
   } catch (err) {
@@ -107,8 +111,37 @@ function handleInit_(requestedSheetName) {
     activeSheet: sheet.getName(),
     members: members,
     sheetColumns: allColumns,
-    recentColumns: recentColumns
+    recentColumns: recentColumns,
+    ocrAliases: readOcrAliases_()
   };
+}
+
+function readOcrAliases_() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty('L2M_OCR_ALIASES');
+    if (!raw) return {};
+    var parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function handleSyncOcrAliases_(body) {
+  var incoming = (body && body.aliases && typeof body.aliases === 'object') ? body.aliases : {};
+  var merged = body && body.replace ? {} : readOcrAliases_();
+  var keys = Object.keys(incoming);
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (incoming[k] && incoming[k].memberName) {
+      merged[k] = {
+        raw: String(incoming[k].raw || k),
+        memberName: String(incoming[k].memberName)
+      };
+    }
+  }
+  PropertiesService.getScriptProperties().setProperty('L2M_OCR_ALIASES', JSON.stringify(merged));
+  return { ok: true, count: Object.keys(merged).length, ocrAliases: merged };
 }
 
 /**
@@ -915,14 +948,19 @@ function readAllBossColumns_(sheet, members) {
 
     var memberRows = [];
     var sampleScore = '';
+    var maxMemberScore = 0;
     var memberStartIdx = FIRST_MEMBER_ROW - HEADER_ROW;
     for (var r = memberStartIdx; r < grid.length; r++) {
       var actualRow = HEADER_ROW + r;
       if (!memberRowMap[actualRow]) continue; // Bỏ qua dòng tiêu đề bảng phụ ("Cột 2 / Cột 55")
       var val = grid[r][c];
       if (val !== '' && val !== null && val !== undefined && !isNaN(Number(val))) {
+        var numVal = Number(val);
         memberRows.push(actualRow);
         if (sampleScore === '') sampleScore = val;
+        if (actualRow >= FIRST_MEMBER_ROW + 5 && numVal > maxMemberScore) {
+          maxMemberScore = numVal;
+        }
       }
     }
 
@@ -935,7 +973,8 @@ function readAllBossColumns_(sheet, members) {
       headerColor: headerColors[c] || '#000000',
       filledCount: memberRows.length,
       memberRows: memberRows,
-      sampleScore: sampleScore
+      sampleScore: sampleScore,
+      maxMemberScore: maxMemberScore > 0 ? maxMemberScore : (Number(sampleScore) || 0)
     });
   }
 

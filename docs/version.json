@@ -1,5 +1,5 @@
 {
-    "version":  "2.6.2",
-    "updatedAt":  "2026-12-07",
-    "notes":  "Sửa lỗi treo trạng thái Đang kiểm tra bản cập nhật; hiển thị đầy đủ thẻ Phiên bản \u0026 nút Kiểm tra / Cập nhật trong tab Cài đặt"
+    "version":  "2.7.0",
+    "updatedAt":  "2026-12-08",
+    "notes":  "Logo 3D Ân Huệ Einhasad trắng đen mới, tách riêng tab Quản lý Luật \u0026 Boss (có lọc màu, ngăn sửa trực tiếp, nhập điểm trực tiếp \u0026 xem trước Google Sheets), tự mở rộng 920px trên Web App, đồng bộ Từ điển OCR chung qua Sheet \u0026 tính điểm Full 100% ngày"
 }

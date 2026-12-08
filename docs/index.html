@@ -18,7 +18,7 @@
     <div id="onboardingScreen" class="screen hidden">
       <header class="onb-header">
         <div class="brand-lockup">
-          <div class="brand-emblem">L2</div>
+          <img src="icons/icon48.png" class="brand-logo" alt="L2M Boss Attendance" />
           <div>
             <div class="brand-name">L2M Boss Attendance</div>
             <div class="brand-sub">Thiết lập lần đầu · Chỉ mất 2 phút</div>
@@ -105,7 +105,7 @@
       <header class="topbar">
         <div class="topbar-row">
           <div class="top-left">
-            <div class="brand-emblem sm">L2</div>
+            <img src="icons/icon48.png" class="brand-logo sm" alt="L2M" />
             <div class="sheet-wrap">
               <span id="connDot" class="status-dot"></span>
               <select id="sheetSelect" class="sheet-select" title="Chọn tab Google Sheets">
@@ -128,7 +128,7 @@
           </div>
         </div>
 
-        <!-- Sliding Pill Segmented Tabs -->
+        <!-- Sliding Pill Segmented Tabs (5 tabs) -->
         <nav class="seg-track" id="segTrack">
           <div id="segIndicator" class="seg-indicator"></div>
           <button class="seg-btn" data-tab="batch" data-idx="0" title="Tạo nhanh cả dãy cột Boss từ ảnh Lịch sử hạ Boss">1. Tạo dãy</button>
@@ -136,7 +136,8 @@
           <button class="seg-btn" data-tab="history" data-idx="2" title="Kiểm tra tiến độ Đã chấm / Chưa chấm">
             Tiến độ <span id="navPendingBadge" class="nav-badge hidden">0</span>
           </button>
-          <button class="seg-btn" data-tab="settings" data-idx="3" title="Cài đặt kết nối, quy tắc Clan &amp; bảng điểm boss">Cài đặt</button>
+          <button class="seg-btn" data-tab="rules" data-idx="3" title="Quản lý Bảng điểm Boss, Giờ đêm, Đồ rơi &amp; Style Google Sheets">Luật &amp; Boss</button>
+          <button class="seg-btn" data-tab="settings" data-idx="4" title="Cài đặt kết nối, từ điển OCR, JSON &amp; phiên bản">Cài đặt</button>
         </nav>
       </header>
 
@@ -420,7 +421,233 @@
         </footer>
       </main>
 
-      <!-- ==================== TAB 4: CÀI ĐẶT (PUBLIC-READY) ==================== -->
+      <!-- ==================== TAB 4: QUẢN LÝ LUẬT & BẢNG ĐIỂM BOSS ==================== -->
+      <main id="tab-rules" class="tab-panel scroll-area rules-scroll">
+        <div class="rules-subnav" id="rulesSubNav">
+          <button class="rsub-btn active" data-rsub="bosses">⚔️ Bảng Boss (<span id="bossConfigCount">0</span>)</button>
+          <button class="rsub-btn" data-rsub="drops">⏱ Đêm &amp; Đồ rơi</button>
+          <button class="rsub-btn" data-rsub="style">🎨 Style Sheet</button>
+        </div>
+
+        <!-- SUB 1: BẢNG ĐIỂM & TÊN CỘT BOSS -->
+        <section id="rulesSub-bosses" class="rules-subpanel">
+          <div class="input-join">
+            <input type="text" id="bossConfigSearch" class="input input-sm flex-1" placeholder="Tìm boss (Phoenix, Malruk, 4F, Đầm, 6A, C7)..." />
+            <button id="btnAddBoss" class="btn-cta btn-xs">+ Thêm</button>
+            <button id="btnResetBosses" class="btn-outline btn-xs danger" title="Khôi phục bảng điểm boss mặc định">Mặc định</button>
+          </div>
+
+          <div class="tier-filter-row" id="bossTierFilter">
+            <button class="tchip active" data-tier="all">Tất cả</button>
+            <button class="tchip" data-tier="top5">★ Top 5</button>
+            <button class="tchip" data-tier="purple">🟣 Tím</button>
+            <button class="tchip" data-tier="red">🔴 Đỏ</button>
+            <button class="tchip" data-tier="blue">🔵 Xanh dương</button>
+            <button class="tchip" data-tier="green">🟢 3đ</button>
+            <button class="tchip" data-tier="white">⚪ 1đ</button>
+          </div>
+
+          <!-- Inline Slide-Over Boss Editor -->
+          <div id="bossEditorDrawer" class="boss-editor-drawer hidden">
+            <div class="bed-head">
+              <strong id="bossEditorTitle">Chỉnh sửa Boss</strong>
+              <button id="btnCloseBossEditor" class="icon-btn sm" title="Đóng">✕</button>
+            </div>
+            <div class="bed-grid">
+              <label class="bed-field">
+                <span>Tên hiển thị</span>
+                <input type="text" id="edBossName" class="input input-xs" placeholder="VD: Phoenix" />
+              </label>
+              <label class="bed-field">
+                <span>Tên cột Sheet</span>
+                <input type="text" id="edBossShort" class="input input-xs" placeholder="VD: Phoenix" />
+              </label>
+              <label class="bed-field">
+                <span>Điểm cơ bản</span>
+                <input type="number" id="edBossBase" class="input input-xs center" min="0" />
+              </label>
+              <label class="bed-field">
+                <span>Điểm Xâm lược</span>
+                <input type="number" id="edBossInvasion" class="input input-xs center" min="0" placeholder="—" />
+              </label>
+              <label class="bed-field">
+                <span>Điểm Top 5</span>
+                <input type="number" id="edBossTop5" class="input input-xs center" min="0" placeholder="—" />
+              </label>
+              <label class="bed-field">
+                <span>Nhân giờ đêm</span>
+                <select id="edBossNightMult" class="input input-xs">
+                  <option value="2">x2</option>
+                  <option value="4">x4</option>
+                  <option value="1">Không nhân (x1)</option>
+                </select>
+              </label>
+              <label class="bed-field">
+                <span>Nhóm Top 5</span>
+                <select id="edBossTop5Mode" class="input input-xs">
+                  <option value="none">Không thuộc Top 5</option>
+                  <option value="required">★ Top 5 bắt buộc (tính chỉ tiêu)</option>
+                  <option value="special">★ Top 5 đặc biệt (cộng SUM)</option>
+                </select>
+              </label>
+              <div class="bed-field">
+                <span>Màu chữ trên Sheet</span>
+                <div class="color-dot-row" id="edBossColorDots">
+                  <button type="button" class="cdot" data-color="#9900ff" style="background:#9900ff" title="Tím (#9900ff)"></button>
+                  <button type="button" class="cdot" data-color="#ff0000" style="background:#ff0000" title="Đỏ (#ff0000)"></button>
+                  <button type="button" class="cdot" data-color="#0000ff" style="background:#0000ff" title="Xanh dương (#0000ff)"></button>
+                  <button type="button" class="cdot" data-color="#6aa84f" style="background:#6aa84f" title="Xanh lá (#6aa84f)"></button>
+                  <button type="button" class="cdot" data-color="#434343" style="background:#434343" title="Xám đậm (#434343)"></button>
+                  <input type="color" id="edBossColorCustom" value="#434343" title="Chọn màu khác" class="cdot-picker" />
+                </div>
+              </div>
+            </div>
+            <div class="bed-foot">
+              <button id="btnDeleteBoss" class="btn-outline btn-xs danger">Xóa boss</button>
+              <div style="display:flex;gap:6px;">
+                <button id="btnCancelBossEditor" class="btn-outline btn-xs">Hủy</button>
+                <button id="btnSaveBossEditor" class="btn-cta btn-xs">✓ Lưu Boss</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="bossConfigList" class="boss-table-wrap scroll-area"></div>
+        </section>
+
+        <!-- SUB 2: GIỜ ĐÊM & ĐỒ RƠI -->
+        <section id="rulesSub-drops" class="rules-subpanel hidden">
+          <div class="rules-card">
+            <div class="rule-row">
+              <label class="inline-check-label" style="font-weight:700;">
+                <input type="checkbox" id="ruleNightEnabled" checked />
+                <span>🌙 Nhân điểm khung giờ đêm</span>
+              </label>
+              <div class="night-hours">
+                <input type="number" id="ruleNightStart" class="input input-xs center" min="0" max="23" value="2" />
+                <span>h –</span>
+                <input type="number" id="ruleNightEnd" class="input input-xs center" min="0" max="24" value="6" />
+                <span>h</span>
+              </div>
+            </div>
+            <div id="nightTimeline24" class="night-timeline-24"></div>
+            <div class="timeline-ticks"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+          </div>
+
+          <div class="label-xs mt-4">Điểm cộng từng loại vật phẩm rơi (nhập số trực tiếp hoặc bấm − / +)</div>
+          <div class="drop-stepper-grid">
+            <div class="drop-step-card" style="border-top-color:#ef4444">
+              <div class="drop-step-head"><span style="color:#dc2626">Hồn đỏ</span><span class="muted-xs">điểm</span></div>
+              <div class="drop-stepper">
+                <button type="button" class="step-btn" data-step-target="ruleDropHonDo" data-delta="-1">−</button>
+                <input type="number" id="ruleDropHonDo" class="step-input" value="1" min="0" />
+                <button type="button" class="step-btn" data-step-target="ruleDropHonDo" data-delta="1">+</button>
+              </div>
+            </div>
+            <div class="drop-step-card" style="border-top-color:#dc2626">
+              <div class="drop-step-head"><span style="color:#b91c1c">Đồ đỏ</span><span class="muted-xs">điểm</span></div>
+              <div class="drop-stepper">
+                <button type="button" class="step-btn" data-step-target="ruleDropDoDo" data-delta="-1">−</button>
+                <input type="number" id="ruleDropDoDo" class="step-input" value="5" min="0" />
+                <button type="button" class="step-btn" data-step-target="ruleDropDoDo" data-delta="1">+</button>
+              </div>
+            </div>
+            <div class="drop-step-card" style="border-top-color:#9333ea">
+              <div class="drop-step-head"><span style="color:#7e22ce">Hồn tím</span><span class="muted-xs">điểm</span></div>
+              <div class="drop-stepper">
+                <button type="button" class="step-btn" data-step-target="ruleDropHonTim" data-delta="-1">−</button>
+                <input type="number" id="ruleDropHonTim" class="step-input" value="10" min="0" />
+                <button type="button" class="step-btn" data-step-target="ruleDropHonTim" data-delta="1">+</button>
+              </div>
+            </div>
+            <div class="drop-step-card" style="border-top-color:#a855f7">
+              <div class="drop-step-head"><span style="color:#7e22ce">CT / Mực</span><span class="muted-xs">điểm</span></div>
+              <div class="drop-stepper">
+                <button type="button" class="step-btn" data-step-target="ruleDropManhCt" data-delta="-1">−</button>
+                <input type="number" id="ruleDropManhCt" class="step-input" value="10" min="0" />
+                <button type="button" class="step-btn" data-step-target="ruleDropManhCt" data-delta="1">+</button>
+              </div>
+            </div>
+            <div class="drop-step-card" style="border-top-color:#7c3aed">
+              <div class="drop-step-head"><span style="color:#6d28d9">Đồ tím</span><span class="muted-xs">điểm</span></div>
+              <div class="drop-stepper">
+                <button type="button" class="step-btn" data-step-target="ruleDropDoTim" data-delta="-5">−</button>
+                <input type="number" id="ruleDropDoTim" class="step-input" value="50" min="0" />
+                <button type="button" class="step-btn" data-step-target="ruleDropDoTim" data-delta="5">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rule-calc-box">
+            <div class="min-w-0">
+              <div class="calc-tag">🧮 THỬ TÍNH NHANH</div>
+              <div id="ruleCalcText" class="muted-xs mt-2">Phoenix (30đ) + 1 Đồ đỏ (+5đ) × Giờ đêm (x2)</div>
+            </div>
+            <div class="calc-right">
+              <label class="inline-check-label"><input type="checkbox" id="ruleCalcNight" checked /><span>Giờ đêm</span></label>
+              <strong id="ruleCalcResult" class="calc-result">70đ</strong>
+            </div>
+          </div>
+
+          <button id="btnSaveDropsRules" class="btn-cta btn-full">Lưu Giờ đêm &amp; Điểm đồ rơi</button>
+        </section>
+
+        <!-- SUB 3: STYLE GOOGLE SHEETS (LIVE PREVIEW) -->
+        <section id="rulesSub-style" class="rules-subpanel hidden">
+          <div class="style-preset-row">
+            <button type="button" id="btnStylePresetStd" class="btn-outline btn-xs">⚡ Mẫu Tiêu chuẩn (chữ "top" · #434343)</button>
+            <button type="button" id="btnStylePresetColor" class="btn-outline btn-xs">🎨 Mẫu Viền đỏ &amp; Màu điểm</button>
+          </div>
+
+          <div class="mini-sheet-wrap">
+            <div class="mini-sheet-bar">
+              <span>📄 Xem trước khi ghi lên Google Sheets</span>
+              <span class="mini-sheet-live">Cập nhật trực tiếp</span>
+            </div>
+            <table id="styleMiniSheet" class="mini-sheet-tbl"></table>
+          </div>
+
+          <div class="rules-card">
+            <div class="style-checks-grid">
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleBoldHeader" checked />
+                <span>In đậm dòng 2 (Tên boss)</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleBoldDrop" checked />
+                <span>In đậm dòng 3 (Boss drop)</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleBoldScores" />
+                <span>In đậm điểm thành viên</span>
+              </label>
+              <label class="inline-check-label">
+                <input type="checkbox" id="styleColorScores" />
+                <span>Tô màu điểm theo Boss (tắt = #434343)</span>
+              </label>
+            </div>
+            <div class="rule-row mt-8">
+              <span class="muted-xs">Đánh dấu Boss Top 5</span>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <select id="styleTop5Mark" class="input input-xs" style="max-width: 180px;">
+                  <option value="text_top">Ghi chữ "top" (dòng 3)</option>
+                  <option value="red_border">Đóng viền đỏ ô Tên Boss</option>
+                  <option value="bg_fill">Tô màu nền ô Tên Boss</option>
+                  <option value="none">Không đánh dấu</option>
+                </select>
+                <input type="color" id="styleTop5BgColor" class="hidden" value="#fce5cd" title="Chọn màu nền ô Tên Boss Top 5" style="width:26px;height:24px;padding:0;border:1px solid var(--line-strong);border-radius:4px;cursor:pointer;" />
+              </div>
+            </div>
+            <div class="rule-row mt-6">
+              <span class="muted-xs">Cỡ chữ (để trống = giữ mặc định Sheet)</span>
+              <input type="number" id="styleFontSize" class="input input-xs center" style="width: 62px;" min="6" max="36" placeholder="Auto" />
+            </div>
+          </div>
+
+          <button id="btnSaveClanRules" class="btn-cta btn-full">Lưu Style chữ Google Sheets</button>
+        </section>
+      </main>
+
+      <!-- ==================== TAB 5: CÀI ĐẶT (GỌN GÀNG: KẾT NỐI, DỮ LIỆU & PHIÊN BẢN) ==================== -->
       <main id="tab-settings" class="tab-panel scroll-area settings-scroll">
         <!-- 1. Kết nối & OCR -->
         <details open class="settings-acc">
@@ -463,93 +690,10 @@
           </div>
         </details>
 
-        <!-- 2. Quy tắc Clan (Giờ đêm, Đồ rơi & Style chữ Sheet) -->
-        <details class="settings-acc">
+        <!-- 2. Nhóm mẫu, Từ điển OCR & Chia sẻ cấu hình Clan (JSON) -->
+        <details open class="settings-acc">
           <summary class="acc-summary">
-            <span>2. Giờ đêm, Đồ rơi &amp; Style chữ Sheet</span>
-          </summary>
-          <div class="acc-body">
-            <div class="rule-row">
-              <label class="inline-check-label">
-                <input type="checkbox" id="ruleNightEnabled" checked />
-                <span>Nhân điểm khung đêm</span>
-              </label>
-              <div class="night-hours">
-                <input type="number" id="ruleNightStart" class="input input-xs center" min="0" max="23" value="2" />
-                <span>h –</span>
-                <input type="number" id="ruleNightEnd" class="input input-xs center" min="0" max="24" value="6" />
-                <span>h</span>
-              </div>
-            </div>
-            <label class="label-xs mt-8">Điểm cộng từng loại vật phẩm rơi</label>
-            <div class="drop-pts-grid">
-              <div><span class="muted-xs">Hồn đỏ</span><input type="number" id="ruleDropHonDo" class="input input-xs center" value="1" min="0" /></div>
-              <div><span class="muted-xs">Đồ đỏ</span><input type="number" id="ruleDropDoDo" class="input input-xs center" value="5" min="0" /></div>
-              <div><span class="muted-xs">Hồn tím</span><input type="number" id="ruleDropHonTim" class="input input-xs center" value="10" min="0" /></div>
-              <div><span class="muted-xs">CT/Mực</span><input type="number" id="ruleDropManhCt" class="input input-xs center" value="10" min="0" /></div>
-              <div><span class="muted-xs">Đồ tím</span><input type="number" id="ruleDropDoTim" class="input input-xs center" value="50" min="0" /></div>
-            </div>
-
-            <div class="divider-line"></div>
-            <label class="label-xs">Style chữ ghi lên Google Sheets</label>
-            <div class="style-checks-grid mt-6">
-              <label class="inline-check-label">
-                <input type="checkbox" id="styleBoldHeader" checked />
-                <span>In đậm dòng 2 (Tên boss)</span>
-              </label>
-              <label class="inline-check-label">
-                <input type="checkbox" id="styleBoldDrop" checked />
-                <span>In đậm dòng 3 (Boss drop)</span>
-              </label>
-              <label class="inline-check-label">
-                <input type="checkbox" id="styleBoldScores" />
-                <span>In đậm điểm thành viên</span>
-              </label>
-              <label class="inline-check-label">
-                <input type="checkbox" id="styleColorScores" />
-                <span>Tô màu điểm theo Boss (tắt = #434343)</span>
-              </label>
-            </div>
-            <div class="rule-row mt-6">
-              <span class="muted-xs">Đánh dấu Boss Top 5</span>
-              <div style="display:flex;align-items:center;gap:4px;">
-                <select id="styleTop5Mark" class="input input-xs" style="max-width: 175px;">
-                  <option value="text_top">Ghi chữ "top" (dòng 3)</option>
-                  <option value="red_border">Viền đỏ ô Tên Boss</option>
-                  <option value="bg_fill">Tô màu nền ô Tên Boss</option>
-                  <option value="none">Không đánh dấu</option>
-                </select>
-                <input type="color" id="styleTop5BgColor" class="hidden" value="#fce5cd" title="Chọn màu nền ô Tên Boss Top 5" style="width:26px;height:24px;padding:0;border:1px solid var(--line-strong);border-radius:4px;cursor:pointer;" />
-              </div>
-            </div>
-            <div class="rule-row mt-6">
-              <span class="muted-xs">Cỡ chữ (để trống = giữ mặc định Sheet)</span>
-              <input type="number" id="styleFontSize" class="input input-xs center" style="width: 58px;" min="6" max="36" placeholder="Auto" />
-            </div>
-
-            <button id="btnSaveClanRules" class="btn-outline btn-full mt-8">Lưu quy tắc &amp; Style chữ</button>
-          </div>
-        </details>
-
-        <!-- 3. Quản lý bảng điểm Boss -->
-        <details class="settings-acc">
-          <summary class="acc-summary">
-            <span>3. Bảng điểm &amp; Tên cột Boss (<span id="bossConfigCount">0</span>)</span>
-          </summary>
-          <div class="acc-body">
-            <div class="input-join">
-              <input type="text" id="bossConfigSearch" class="input input-xs flex-1" placeholder="Lọc boss (Murf, 4F, Đầm, 6A, Malruk)..." />
-              <button id="btnAddBoss" class="btn-outline btn-xs">+ Thêm</button>
-              <button id="btnResetBosses" class="btn-outline btn-xs danger">Mặc định</button>
-            </div>
-            <div id="bossConfigList" class="boss-config-list scroll-area mt-6"></div>
-          </div>
-        </details>
-
-        <!-- 4. Nhóm mẫu, Từ điển OCR & Chia sẻ cấu hình Clan (JSON) -->
-        <details class="settings-acc">
-          <summary class="acc-summary">
-            <span>4. Nhóm mẫu, Từ điển OCR &amp; Chia sẻ JSON</span>
+            <span>2. Nhóm mẫu, Từ điển OCR &amp; Chia sẻ JSON</span>
           </summary>
           <div class="acc-body">
             <div class="label-row">
@@ -561,17 +705,20 @@
             <div class="divider-line"></div>
             <div class="label-row">
               <span class="label-xs">Từ điển tên OCR đã tự học (<span id="ocrAliasCount">0</span>)</span>
-              <button id="btnClearOcrAliases" class="text-link danger-link">Xóa hết</button>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button id="btnSyncOcrCloud" class="text-link" title="Đồng bộ từ điển OCR chung qua Google Sheets cho các máy khác cùng dùng">☁️ Đồng bộ Sheet</button>
+                <button id="btnClearOcrAliases" class="text-link danger-link">Xóa hết</button>
+              </div>
             </div>
             <p class="muted-xs mt-2">
-              Mỗi lần bạn chọn tên đúng cho 1 dòng AI chưa chắc chắn, Extension sẽ ghi nhớ vĩnh viễn tại đây để lần sau tự khớp 100%.
+              Mỗi lần chọn tên đúng cho dòng AI chưa chắc chắn, hệ thống tự ghi nhớ và đồng bộ lên Google Sheets (khi dùng Code.gs v1.7+) để các máy chấm khác cùng nhận diện chuẩn.
             </p>
             <div id="settingsOcrAliasList" class="preset-manage-list mt-4"></div>
 
             <div class="divider-line"></div>
             <div class="label-xs">Chia sẻ bảng điểm &amp; luật Clan cho người khác</div>
             <p class="muted-xs mt-2">
-              Xuất file cấu hình gồm 64 boss, tên cột, điểm đồ rơi, giờ đêm, nhóm mẫu &amp; từ điển OCR (không bao gồm API Key hay URL Sheet cá nhân).
+              Xuất file cấu hình gồm đầy đủ danh sách boss, tên cột, điểm đồ rơi, giờ đêm, nhóm mẫu &amp; từ điển OCR (không bao gồm API Key hay URL Sheet cá nhân).
             </p>
             <div class="grid-2 mt-6">
               <button id="btnExportJson" class="btn-outline btn-sm">📤 Xuất JSON</button>
@@ -592,7 +739,7 @@
             <div class="version-card-info">
               <div class="version-title-row">
                 <span class="version-label">Phiên bản</span>
-                <span class="version-badge" id="appVersionBadge">v2.6.2</span>
+                <span class="version-badge" id="appVersionBadge">v2.7.0</span>
                 <span class="version-mode-pill" id="appModePill">Web App</span>
               </div>
               <div class="version-status" id="appUpdateStatus">Đang kiểm tra bản cập nhật...</div>

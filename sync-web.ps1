@@ -70,7 +70,9 @@ if (Test-Path $fullZip) { Remove-Item -Force $fullZip }
 [System.IO.Compression.ZipFile]::CreateFromDirectory($extDir, $fullZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 if (Test-Path $launcherDir) {
-  $launcherZip = Join-Path $parentDir 'l2m-launcher-v1.0.zip'
+  $lManifest = [System.IO.File]::ReadAllText((Join-Path $launcherDir 'manifest.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+  $lVer = $lManifest.version
+  $launcherZip = Join-Path $parentDir "l2m-launcher-v$lVer.zip"
   if (Test-Path $launcherZip) { Remove-Item -Force $launcherZip }
   [System.IO.Compression.ZipFile]::CreateFromDirectory($launcherDir, $launcherZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 }
