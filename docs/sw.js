@@ -1,8 +1,8 @@
 // Lightweight Network-First Service Worker cho L2M Boss Attendance PWA
-// Luôn ưu tiên tải bản mới nhất từ GitHub Pages để người dùng không bao giờ bị kẹt ở bản cũ.
-const CACHE_NAME = 'l2m-boss-pwa-v2.8.0';
+// Dùng cache: 'no-cache' để luôn kiểm tra ETag mới nhất trên GitHub Pages, tránh lệch bản HTML/CSS/JS.
+const CACHE_NAME = 'l2m-boss-pwa-v2.8.1';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -24,7 +24,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('version.json')) return;
 
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();

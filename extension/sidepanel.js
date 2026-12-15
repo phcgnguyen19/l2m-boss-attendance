@@ -47,7 +47,7 @@ const TIER_MOOD = {
   night: { accent: '#f59e0b', lightTint: 'linear-gradient(135deg, rgba(245,158,11,0.10), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(245,158,11,0.18), rgba(18,21,30,0.96))', tagBg: 'rgba(245,158,11,0.15)', lightTag: '#b45309', darkTag: '#fde68a' }
 };
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.8.1';
 const RULES_SCHEMA_VERSION = 's2_2026_12';
 const REMOTE_VERSION_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/version.json';
 const LIVE_WEB_APP_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/';
@@ -541,7 +541,7 @@ async function applyWebAppUpdate() {
     }
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
     }
   } catch (_) {}
   const url = new URL(location.href);

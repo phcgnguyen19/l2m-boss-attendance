@@ -1,4 +1,4 @@
-import { DROP_TYPES } from '../data/bosses.js';
+import { DROP_TYPES } from '../data/bosses.js?v=2.8.1';
 
 export const DEFAULT_CLAN_RULES = {
   nightEnabled: true,

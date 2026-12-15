@@ -1,5 +1,5 @@
 {
-    "version":  "2.8.0",
-    "updatedAt":  "2026-12-14",
-    "notes":  "Bảng điểm Mùa Mới chính thức \u0026 bộ lọc 3 chế độ ngày (Thường/ĐM · XL Địch · Bảo trì T4); thêm nút Ẩn bỏ tick, đối chiếu số người Tham gia (Game vs Đã tick), dải cảnh báo check var (Phoenix); phân biệt chuẩn 6A vs Rồng XL 12:30; quét huy hiệu XL bằng Canvas; loại nhầm Cuộn nguyền rủa thành Đồ đỏ; không thêm XL vào dòng 3"
+    "version":  "2.8.1",
+    "updatedAt":  "2026-12-15",
+    "notes":  "Sửa triệt để lỗi cache trình duyệt gây lệch bản HTML/CSS/JS khi bấm Cập nhật ngay trên Web App \u0026 Launcher (gắn ?v= đồng bộ toàn bộ CSS \u0026 JS module); bao gồm trọn bộ Bảng điểm Mùa Mới, lọc 3 chế độ ngày, Ẩn bỏ tick, đối chiếu số người \u0026 vá 4 lỗi từ v2.8.0"
 }

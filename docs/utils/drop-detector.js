@@ -11,7 +11,7 @@
  *         - Ô vuông nền XÁM / XANH / VÀNG (không khớp 7 mẫu trên) -> 0đ (bỏ qua hoàn toàn)
  */
 
-import { DROP_TEMPLATES, INVASION_BADGE_TEMPLATE } from '../data/drop-templates.js';
+import { DROP_TEMPLATES, INVASION_BADGE_TEMPLATE } from '../data/drop-templates.js?v=2.8.1';
 
 const DROP_LABELS = {
   do_tim: 'Tím',

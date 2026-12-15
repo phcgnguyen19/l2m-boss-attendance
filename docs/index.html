@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>L2M Boss Attendance</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=2.8.0" />
-  <link rel="icon" type="image/png" href="./icons/icon128.png?v=2.8.0" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2.8.1" />
+  <link rel="icon" type="image/png" href="./icons/icon128.png?v=2.8.1" />
   <meta name="theme-color" content="#111827" />
-  <link rel="stylesheet" href="sidepanel.css" />
+  <link rel="stylesheet" href="sidepanel.css?v=2.8.1" />
 </head>
 <body>
   <div id="appRoot" class="app">
@@ -18,7 +18,7 @@
     <div id="onboardingScreen" class="screen hidden">
       <header class="onb-header">
         <div class="brand-lockup">
-          <img src="icons/icon48.png" class="brand-logo" alt="L2M Boss Attendance" />
+          <img src="icons/icon48.png?v=2.8.1" class="brand-logo" alt="L2M Boss Attendance" />
           <div>
             <div class="brand-name">L2M Boss Attendance</div>
             <div class="brand-sub">Thiết lập lần đầu · Chỉ mất 2 phút</div>
@@ -105,7 +105,7 @@
       <header class="topbar">
         <div class="topbar-row">
           <div class="top-left">
-            <img src="icons/icon48.png" class="brand-logo sm" alt="L2M" />
+            <img src="icons/icon48.png?v=2.8.1" class="brand-logo sm" alt="L2M" />
             <div class="sheet-wrap">
               <span id="connDot" class="status-dot"></span>
               <select id="sheetSelect" class="sheet-select" title="Chọn tab Google Sheets">
@@ -165,7 +165,7 @@
           <!-- Bộ lọc Boss nhỏ theo chế độ ngày (Mùa mới) -->
           <div class="day-mode-bar" id="batchDayModeBar">
             <div class="dm-seg" id="batchDayModeSeg">
-              <button type="button" class="dm-btn active" data-daymode="normal" title="Ngày thường / XL gặp đồng minh: tự bỏ 24 boss nhỏ chạy tool">📅 Thường / ĐM</button>
+              <button type="button" class="dm-btn active" data-daymode="normal" title="Ngày thường / XL gặp đồng minh: tự bỏ 24 boss nhỏ chạy tool">📅 Thường/ĐM</button>
               <button type="button" class="dm-btn" data-daymode="xl_enemy" title="Ngày XL có địch: bỏ boss nhỏ 0h-8h, tính 8h-24h (1đ + đồ) &amp; tăng điểm Top 5 Rồng/Orfen XL">⚔️ XL Địch</button>
               <button type="button" class="dm-btn" data-daymode="maintenance" title="Ngày bảo trì T4: chỉ tính dây boss nhỏ trong 1 tiếng sau khi mở server">🔧 Bảo trì</button>
             </div>
@@ -766,7 +766,7 @@
             <div class="version-card-info">
               <div class="version-title-row">
                 <span class="version-label">Phiên bản</span>
-                <span class="version-badge" id="appVersionBadge">v2.8.0</span>
+                <span class="version-badge" id="appVersionBadge">v2.8.1</span>
                 <span class="version-mode-pill" id="appModePill">Web App</span>
               </div>
               <div class="version-status" id="appUpdateStatus">Đang kiểm tra bản cập nhật...</div>
@@ -810,10 +810,10 @@
     </div>
   </div>
 
-  <script type="module" src="sidepanel.js"></script>
+  <script type="module" src="sidepanel.js?v=2.8.1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js?v=2.8.1').catch(() => {}); });
     }
   </script>
 </body>

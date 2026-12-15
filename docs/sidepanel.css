@@ -1139,12 +1139,15 @@ body.theme-dark .btn-500k { color: #d8b4fe; }
   background: transparent;
   border: none;
   border-radius: 6px;
-  padding: 4px 4px;
+  padding: 4px 2px;
   font-size: 10.5px;
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: all 0.14s ease;
 }
 .dm-btn:hover { color: var(--text); }
