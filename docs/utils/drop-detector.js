@@ -11,7 +11,7 @@
  *         - Ô vuông nền XÁM / XANH / VÀNG (không khớp 7 mẫu trên) -> 0đ (bỏ qua hoàn toàn)
  */
 
-import { DROP_TEMPLATES } from '../data/drop-templates.js';
+import { DROP_TEMPLATES, INVASION_BADGE_TEMPLATE } from '../data/drop-templates.js';
 
 const DROP_LABELS = {
   do_tim: 'Tím',
@@ -23,8 +23,8 @@ const DROP_LABELS = {
 
 const DROP_ORDER = ['do_tim', 'hon_tim', 'manh_ct', 'do_do', 'hon_do'];
 
-// Tiền tính thống kê (mean, norm) cho 7 template để so khớp cực nhanh (<0.2ms / ô)
-const PREPARED_TEMPLATES = DROP_TEMPLATES.map((tpl) => {
+// Tiền tính thống kê (mean, norm) cho các template vật phẩm & huy hiệu Xâm Lược
+function prepareTemplate(tpl) {
   const arr = tpl.rgb;
   const n = arr.length;
   let mean = 0;
@@ -42,7 +42,10 @@ const PREPARED_TEMPLATES = DROP_TEMPLATES.map((tpl) => {
     centered,
     norm: Math.sqrt(sq) || 1
   };
-});
+}
+
+const PREPARED_TEMPLATES = DROP_TEMPLATES.map(prepareTemplate);
+const PREPARED_INVASION_BADGE = prepareTemplate(INVASION_BADGE_TEMPLATE);
 
 /**
  * Tải dataURL ảnh lên offscreen Canvas và lấy ImageData
@@ -382,6 +385,10 @@ function classifySingleSlot(data, imgW, imgH, slot) {
     }
 
     if (bestTpl && bestScore >= bestTpl.threshold) {
+      // Nếu khớp mẫu bỏ qua (VD: Cuộn cường hóa vũ khí/giáp bị nguyền rủa có viền lửa đỏ) -> trả về 0đ ngay!
+      if (bestTpl.isIgnore || bestTpl.dropId === null) {
+        return null;
+      }
       // Phân biệt tuyệt đối Hồn Đỏ vs Hồn Tím bằng sắc đỏ/tím vùng giữa tinh thể
       if (bestTpl.id === 'hon_do' || bestTpl.id === 'hon_tim') {
         let redScore = 0;
@@ -423,22 +430,61 @@ function formatDropCounts(counts) {
 }
 
 /**
- * Quét đồ rơi bằng Canvas cho toàn bộ các dòng boss trên 1 ảnh Lịch sử hạ Boss.
- * @param {string} base64DataUrl
- * @param {Array<{bossName:string, itemsBox?:number[]}>} entries
- * @returns {Promise<string[]>} Mảng dropHint tương ứng từng entry
+ * Kiểm tra huy hiệu Xâm Lược tím ở góc trên bên trái chân dung Boss bằng Color-Aware NCC thuần Canvas.
+ * Trả về:
+ *  - true  nếu chắc chắn có huy hiệu Xâm Lược (NCC >= 0.45)
+ *  - false nếu chắc chắn KHÔNG có huy hiệu (NCC < 0.28 trên vùng chân dung hợp lệ)
+ *  - null  nếu không xác định được vùng chân dung hoặc điểm nằm vùng trung gian (dùng kết quả Gemini)
  */
-export async function detectPageDropsWithCanvas(base64DataUrl, entries = []) {
+function detectInvasionBadgeAtPortrait(data, imgW, imgH, px, py, rowH) {
+  if (rowH < 24 || px < 0 || py < 0 || px >= imgW || py >= imgH) return null;
+  let best = -1;
+  const scales = [0.34, 0.40, 0.46];
+  const dxList = [-0.04, 0.04, 0.12];
+  const dyList = [-0.02, 0.04];
+
+  for (const scale of scales) {
+    const bw = rowH * scale * 0.93;
+    const bh = rowH * scale;
+    for (const dx of dxList) {
+      const rx = Math.max(0, px + rowH * dx);
+      for (const dy of dyList) {
+        const ry = Math.max(0, py + rowH * dy);
+        if (rx + bw * 1.25 > imgW || ry + bh * 1.25 > imgH) continue;
+        const cand20 = sampleGridRGB(data, imgW, imgH, rx, ry, bw * 1.25, bh * 1.25, 20);
+        const sc = maxColorAwareNCC(cand20, PREPARED_INVASION_BADGE);
+        if (sc > best) best = sc;
+      }
+    }
+  }
+
+  if (best < 0) return null;
+  if (best >= PREPARED_INVASION_BADGE.threshold) return true;
+  if (best < (PREPARED_INVASION_BADGE.rejectBelow ?? 0.28)) return false;
+  return null;
+}
+
+/**
+ * Quét ĐỒ RƠI + HUY HIỆU XÂM LƯỢC bằng Canvas cho toàn bộ các dòng boss trên 1 ảnh Lịch sử hạ Boss.
+ * @param {string} base64DataUrl
+ * @param {Array<{bossName:string, itemsBox?:number[], portraitBox?:number[]}>} entries
+ * @returns {Promise<{drops: string[], invasionBadges: Array<boolean|null>}>}
+ */
+export async function analyzeBossHistoryPageWithCanvas(base64DataUrl, entries = []) {
   if (!base64DataUrl || !Array.isArray(entries) || entries.length === 0) {
-    return [];
+    return { drops: [], invasionBadges: [] };
   }
 
   const { imageData, width, height } = await loadDataUrlToCanvas(base64DataUrl);
   const data = imageData.data;
 
-  // Tìm vùng X chung của cột "Vật phẩm" từ các itemsBox hợp lệ trên cùng 1 ảnh (đồng bộ ngang cực chuẩn)
+  // 1. Vùng X chung của cột "Vật phẩm"
   const validX1 = [];
   const validX2 = [];
+  // 2. Vùng X chung của cột chân dung Boss (bên trái)
+  const validPortX1 = [];
+  const validPortH = [];
+
   for (const e of entries) {
     if (Array.isArray(e.itemsBox) && e.itemsBox.length === 4) {
       const [, xmin, , xmax] = e.itemsBox.map(Number);
@@ -447,11 +493,34 @@ export async function detectPageDropsWithCanvas(base64DataUrl, entries = []) {
         validX2.push((xmax / 1000) * width);
       }
     }
+    if (Array.isArray(e.portraitBox) && e.portraitBox.length === 4) {
+      const [pymin, pxmin, pymax, pxmax] = e.portraitBox.map(Number);
+      if (
+        !isNaN(pymin) &&
+        !isNaN(pxmin) &&
+        !isNaN(pymax) &&
+        !isNaN(pxmax) &&
+        pxmax > pxmin + 15 &&
+        pymax > pymin + 15 &&
+        pxmax <= 600
+      ) {
+        validPortX1.push((pxmin / 1000) * width);
+        validPortH.push(((pymax - pymin) / 1000) * height);
+      }
+    }
   }
+
   const sharedX1 = validX1.length > 0 ? Math.min(...validX1) : width * 0.25;
   const sharedX2 = validX2.length > 0 ? Math.max(...validX2) : width * 0.62;
+  const sharedPortX1 = validPortX1.length > 0 ? Math.min(...validPortX1) : null;
+  const medianPortH =
+    validPortH.length > 0
+      ? validPortH.slice().sort((a, b) => a - b)[Math.floor(validPortH.length / 2)]
+      : null;
 
-  const results = [];
+  const drops = [];
+  const invasionBadges = [];
+
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     let x1;
@@ -489,8 +558,32 @@ export async function detectPageDropsWithCanvas(base64DataUrl, entries = []) {
         counts[dropId] = (counts[dropId] || 0) + 1;
       }
     }
-    results.push(formatDropCounts(counts));
+    drops.push(formatDropCounts(counts));
+
+    // Quét huy hiệu Xâm Lược tím ở góc trên-trái chân dung Boss
+    let invVerdict = null;
+    if (Array.isArray(entry.portraitBox) && entry.portraitBox.length === 4) {
+      const [pymin, pxmin, pymax] = entry.portraitBox.map(Number);
+      if (!isNaN(pymin) && !isNaN(pxmin) && !isNaN(pymax) && pymax > pymin + 10) {
+        const px = Math.min((pxmin / 1000) * width, sharedPortX1 ?? (pxmin / 1000) * width);
+        const py = (pymin / 1000) * height;
+        const rowH = Math.max(((pymax - pymin) / 1000) * height, medianPortH || 0);
+        invVerdict = detectInvasionBadgeAtPortrait(data, width, height, px, py, rowH);
+      }
+    } else if (sharedPortX1 !== null && y1 !== undefined && y2 !== undefined) {
+      const rowH = Math.max(y2 - y1, medianPortH || 0);
+      invVerdict = detectInvasionBadgeAtPortrait(data, width, height, sharedPortX1, Math.max(0, y1 - rowH * 0.08), rowH);
+    }
+    invasionBadges.push(invVerdict);
   }
 
-  return results;
+  return { drops, invasionBadges };
+}
+
+/**
+ * Alias tương thích ngược: chỉ trả về mảng dropHint
+ */
+export async function detectPageDropsWithCanvas(base64DataUrl, entries = []) {
+  const { drops } = await analyzeBossHistoryPageWithCanvas(base64DataUrl, entries);
+  return drops;
 }

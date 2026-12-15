@@ -115,8 +115,8 @@
           </div>
 
           <div class="top-right">
-            <button id="btnInvasionToggle" class="invasion-pill ally" title="Bật khi đang Xâm Lược gặp địch (T2, T4, T6 từ 08:00–24:00) để tự đổi bảng điểm">
-              <span id="invasionLabel">Cơ bản</span>
+            <button id="btnInvasionToggle" class="invasion-pill ally" title="Đổi nhanh chế độ ngày: Thường / ĐM → XL Địch → Bảo trì T4">
+              <span id="invasionLabel">Thường / ĐM</span>
             </button>
             <button id="btnOpenGuide" class="icon-btn" title="Hướng dẫn dùng nhanh (30 giây)">?</button>
             <button id="btnThemeToggle" class="icon-btn" title="Đổi giao diện Sáng / Tối">
@@ -151,7 +151,7 @@
                   <span>Dán ảnh Lịch sử hạ Boss</span>
                   <span class="kbd">Ctrl+V</span>
                 </div>
-                <div class="muted-xs truncate" id="batchStatusText">Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi &amp; x2/x4</div>
+                <div class="muted-xs truncate" id="batchStatusText">Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi, huy hiệu XL &amp; x2</div>
               </div>
             </div>
             <label class="btn-outline btn-xs file-trigger">
@@ -159,11 +159,25 @@
               <input type="file" id="batchFileInput" accept="image/*" multiple hidden />
             </label>
           </div>
+          <!-- Bộ lọc Boss nhỏ theo chế độ ngày (Mùa mới) -->
+          <div class="day-mode-bar" id="batchDayModeBar">
+            <div class="dm-seg" id="batchDayModeSeg">
+              <button type="button" class="dm-btn active" data-daymode="normal" title="Ngày thường / XL gặp đồng minh: tự bỏ 24 boss nhỏ chạy tool">📅 Thường / ĐM</button>
+              <button type="button" class="dm-btn" data-daymode="xl_enemy" title="Ngày XL có địch: bỏ boss nhỏ 0h-8h, tính 8h-24h (1đ + đồ) &amp; tăng điểm Top 5 Rồng/Orfen XL">⚔️ XL Địch</button>
+              <button type="button" class="dm-btn" data-daymode="maintenance" title="Ngày bảo trì T4: chỉ tính dây boss nhỏ trong 1 tiếng sau khi mở server">🔧 Bảo trì</button>
+            </div>
+            <div id="batchMaintTimeWrap" class="dm-maint-wrap hidden">
+              <span class="muted-xs">Mở SV lúc:</span>
+              <input type="text" id="maintOpenTimeInput" class="input input-xs mono center dm-maint-input" value="08:00" maxlength="5" title="Giờ server mở lại sau bảo trì (tính boss nhỏ +1 tiếng sau giờ này)" />
+              <span id="maintWindowHint" class="muted-xs">→ tính 08:00–09:00</span>
+            </div>
+          </div>
         </div>
 
         <div class="batch-toolbar">
           <span class="toolbar-label">Sẽ tạo <strong id="batchSelectedCount">0</strong> / <span id="batchTotalCount">0</span> cột</span>
           <div class="inline-links">
+            <button id="btnBatchHideUnchecked" class="link-btn" title="Ẩn các dòng đã bỏ tick (boss nhỏ chạy tool / cột trùng) để rà nhanh">Ẩn bỏ tick</button>
             <button id="btnBatchSortTime" class="link-btn" title="Sắp xếp chuẩn theo chuỗi thời gian (dưới lên trên)">Chuỗi</button>
             <button id="btnBatchReverse" class="link-btn" title="Đảo ngược thứ tự">Đảo</button>
             <button id="btnBatchAddRow" class="link-btn" title="Thêm thủ công 1 cột boss">+ Thêm</button>
@@ -247,6 +261,12 @@
               <svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
               <span>Chỉnh</span>
             </button>
+          </div>
+
+          <!-- Boss Special Alert Banner (e.g. Phoenix Check Var) -->
+          <div id="bossAlertBanner" class="boss-alert-banner hidden">
+            <span>⚠️</span>
+            <span id="bossAlertText"></span>
           </div>
 
           <!-- Top 5 special toggle (only visible on Phoenix / Orfen XL / Rồng XL) -->
@@ -335,6 +355,7 @@
             <div class="roster-title-wrap">
               <span class="roster-title">Người chạm</span>
               <span class="count-pill"><span id="selectedCount">0</span>/<span id="totalMemberCount">0</span></span>
+              <span id="participantCompareBadge" class="compare-pill hidden" title="Đối chiếu số người Tham gia (N) đọc từ ảnh Lịch sử với số người đã tick"></span>
             </div>
             <div class="inline-links">
               <button id="btnCopyPrev" class="link-btn" title="Lấy lại danh sách người từ con boss vừa chấm">Trước</button>
@@ -439,8 +460,8 @@
             <button class="tchip" data-tier="top5">★ Top 5</button>
             <button class="tchip" data-tier="purple">🟣 Tím</button>
             <button class="tchip" data-tier="red">🔴 Đỏ</button>
-            <button class="tchip" data-tier="blue">🔵 Xanh dương</button>
-            <button class="tchip" data-tier="green">🟢 3đ</button>
+            <button class="tchip" data-tier="blue">🔵 3đ</button>
+            <button class="tchip" data-tier="green">🟢 2đ</button>
             <button class="tchip" data-tier="white">⚪ 1đ</button>
           </div>
 
@@ -498,6 +519,12 @@
                   <input type="color" id="edBossColorCustom" value="#434343" title="Chọn màu khác" class="cdot-picker" />
                 </div>
               </div>
+              <label class="bed-field" style="grid-column: 1 / -1;">
+                <span class="inline-check-label" style="margin-top:2px;">
+                  <input type="checkbox" id="edBossWhiteTool" />
+                  <span>🤖 Boss nhỏ chạy tool (tự lọc bỏ ngày thường / 0–8h XL địch / ngoài 1h bảo trì)</span>
+                </span>
+              </label>
             </div>
             <div class="bed-foot">
               <button id="btnDeleteBoss" class="btn-outline btn-xs danger">Xóa boss</button>
@@ -544,7 +571,7 @@
               <div class="drop-step-head"><span style="color:#b91c1c">Đồ đỏ</span><span class="muted-xs">điểm</span></div>
               <div class="drop-stepper">
                 <button type="button" class="step-btn" data-step-target="ruleDropDoDo" data-delta="-1">−</button>
-                <input type="number" id="ruleDropDoDo" class="step-input" value="5" min="0" />
+                <input type="number" id="ruleDropDoDo" class="step-input" value="2" min="0" />
                 <button type="button" class="step-btn" data-step-target="ruleDropDoDo" data-delta="1">+</button>
               </div>
             </div>
@@ -552,7 +579,7 @@
               <div class="drop-step-head"><span style="color:#7e22ce">Hồn tím</span><span class="muted-xs">điểm</span></div>
               <div class="drop-stepper">
                 <button type="button" class="step-btn" data-step-target="ruleDropHonTim" data-delta="-1">−</button>
-                <input type="number" id="ruleDropHonTim" class="step-input" value="10" min="0" />
+                <input type="number" id="ruleDropHonTim" class="step-input" value="5" min="0" />
                 <button type="button" class="step-btn" data-step-target="ruleDropHonTim" data-delta="1">+</button>
               </div>
             </div>
@@ -560,7 +587,7 @@
               <div class="drop-step-head"><span style="color:#7e22ce">CT / Mực</span><span class="muted-xs">điểm</span></div>
               <div class="drop-stepper">
                 <button type="button" class="step-btn" data-step-target="ruleDropManhCt" data-delta="-1">−</button>
-                <input type="number" id="ruleDropManhCt" class="step-input" value="10" min="0" />
+                <input type="number" id="ruleDropManhCt" class="step-input" value="5" min="0" />
                 <button type="button" class="step-btn" data-step-target="ruleDropManhCt" data-delta="1">+</button>
               </div>
             </div>
@@ -568,7 +595,7 @@
               <div class="drop-step-head"><span style="color:#6d28d9">Đồ tím</span><span class="muted-xs">điểm</span></div>
               <div class="drop-stepper">
                 <button type="button" class="step-btn" data-step-target="ruleDropDoTim" data-delta="-5">−</button>
-                <input type="number" id="ruleDropDoTim" class="step-input" value="50" min="0" />
+                <input type="number" id="ruleDropDoTim" class="step-input" value="30" min="0" />
                 <button type="button" class="step-btn" data-step-target="ruleDropDoTim" data-delta="5">+</button>
               </div>
             </div>
@@ -577,11 +604,11 @@
           <div class="rule-calc-box">
             <div class="min-w-0">
               <div class="calc-tag">🧮 THỬ TÍNH NHANH</div>
-              <div id="ruleCalcText" class="muted-xs mt-2">Phoenix (30đ) + 1 Đồ đỏ (+5đ) × Giờ đêm (x2)</div>
+              <div id="ruleCalcText" class="muted-xs mt-2">Phoenix (15đ) + 1 Đồ đỏ (+2đ) × Giờ đêm (x2)</div>
             </div>
             <div class="calc-right">
               <label class="inline-check-label"><input type="checkbox" id="ruleCalcNight" checked /><span>Giờ đêm</span></label>
-              <strong id="ruleCalcResult" class="calc-result">70đ</strong>
+              <strong id="ruleCalcResult" class="calc-result">34đ</strong>
             </div>
           </div>
 
@@ -736,7 +763,7 @@
             <div class="version-card-info">
               <div class="version-title-row">
                 <span class="version-label">Phiên bản</span>
-                <span class="version-badge" id="appVersionBadge">v2.7.0</span>
+                <span class="version-badge" id="appVersionBadge">v2.8.0</span>
                 <span class="version-mode-pill" id="appModePill">Web App</span>
               </div>
               <div class="version-status" id="appUpdateStatus">Đang kiểm tra bản cập nhật...</div>

@@ -228,18 +228,108 @@ export function matchNamesToRoster(rawNames, members, ocrAliases = {}) {
 }
 
 /**
- * Tìm boss gần nhất từ tên boss đọc được trong ảnh OCR
+ * Phân tích chuỗi giờ "HH:MM" -> tổng số phút từ 00:00 (hoặc null nếu không hợp lệ)
+ */
+function parseTimeMinutes(timeStr) {
+  if (!timeStr) return null;
+  const digits = String(timeStr).replace(/[^\d]/g, '');
+  if (digits.length < 3) return null;
+  const h = digits.length >= 4 ? parseInt(digits.slice(0, 2), 10) : parseInt(digits.slice(0, 1), 10);
+  const m = digits.length >= 4 ? parseInt(digits.slice(2, 4), 10) : parseInt(digits.slice(1, 3), 10);
+  if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+/**
+ * Kiểm tra ngày YYYY-MM-DD có phải Thứ 2 (1), Thứ 4 (3), Thứ 6 (5) hay không.
+ * Trả về true nếu không có dateStr (không đủ dữ liệu để loại).
+ */
+function isMWFDateOrUnknown(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return true;
+  const [y, mo, day] = dateStr.split('-').map(Number);
+  const dow = new Date(y, mo - 1, day).getDay();
+  return dow === 1 || dow === 3 || dow === 5;
+}
+
+/**
+ * Tìm boss gần nhất từ tên boss đọc được trong ảnh OCR hoặc tiêu đề cột Sheet.
+ * Phân biệt chính xác:
+ * - "Quái Thú Rồng Xâm Lược" / "Rồng XL (12:30)" (chỉ ra 12:30 Thứ 2, 4, 6 -> cửa sổ 12:25–13:30)
+ * - "Quái Thú Rồng" (6A/A6 — giờ ra ngẫu nhiên, kể cả khi ăn bên server địch có icon XL!)
+ * - "Orfen XL (22:00)" (chỉ ra 22:00 Thứ 2, 4, 6 -> cửa sổ 21:55–23:15) vs "Orfen" thường
  * @param {string} ocrBossName
  * @param {Array} bosses
- * @param {boolean} isInvasion - True nếu ảnh có icon Xâm Lược tím ở góc trên bên trái chân dung boss
+ * @param {boolean|{isInvasion?:boolean, timeStr?:string, dateStr?:string}} options
  */
-export function matchBossByName(ocrBossName, bosses, isInvasion = false) {
+export function matchBossByName(ocrBossName, bosses, options = false) {
   if (!ocrBossName) return null;
   const q = stripAccents(ocrBossName);
   if (!q) return null;
 
-  const hasInvasionFlag = Boolean(isInvasion) || /\bxam\s*luoc\b|\bxl\b/.test(q);
+  const opts =
+    typeof options === 'object' && options !== null ? options : { isInvasion: Boolean(options) };
+  const isInv = Boolean(opts.isInvasion);
+  const timeMins = parseTimeMinutes(opts.timeStr);
+  const hasTime = timeMins !== null;
+  const isMWF = isMWFDateOrUnknown(opts.dateStr);
 
+  const hasInvasionWord = /\bxam\s*luoc\b|\bxl\b/.test(q);
+  const hasInvasionFlag = isInv || hasInvasionWord;
+
+  // Khung giờ cố định của 2 boss Thế giới Xâm Lược (T2, T4, T6)
+  const inRongXlWindow = hasTime && isMWF && timeMins >= 12 * 60 + 25 && timeMins <= 13 * 60 + 30;
+  const inOrfenXlWindow = hasTime && isMWF && timeMins >= 21 * 60 + 55 && timeMins <= 23 * 60 + 15;
+
+  // 1. Trường hợp đặc biệt: Quái Thú Rồng (6A/A6) vs Rồng XL (12:30)
+  const isExplicitRongXl = /\b(rong\s*xl|rong\s*12\s*:?\s*30|dragon\s*xl)\b/.test(q);
+  const isExplicitA6 = /\b(6a|a6|qtr|rong\s*a6)\b/.test(q);
+  const isQuaiThuRongText = /quai\s*thu\s*rong|dragon\s*beast/.test(q);
+
+  if (isExplicitRongXl) {
+    const xl = bosses.find((b) => b.id === 'rong_xl');
+    if (xl) return xl;
+  }
+  if (isExplicitA6) {
+    const a6 = bosses.find((b) => b.id === 'quai_thu_rong');
+    if (a6) return a6;
+  }
+  if (isQuaiThuRongText) {
+    if (hasTime) {
+      // Có giờ ăn: CHỈ là Rồng XL (12:30) khi nằm trong khung 12:25-13:30 Thứ 2/4/6!
+      // Giờ ngẫu nhiên khác (kể cả có chữ "Xâm Lược" hoặc icon XL) -> Quái Thú Rồng (6A)!
+      const targetId = inRongXlWindow && hasInvasionFlag ? 'rong_xl' : 'quai_thu_rong';
+      const picked = bosses.find((b) => b.id === targetId);
+      if (picked) return picked;
+    } else {
+      const targetId = hasInvasionWord ? 'rong_xl' : 'quai_thu_rong';
+      const picked = bosses.find((b) => b.id === targetId);
+      if (picked) return picked;
+    }
+  }
+
+  // 2. Trường hợp đặc biệt: Orfen thường vs Orfen XL (22:00)
+  const isOrfenText = /\borfen\b/.test(q);
+  if (isOrfenText) {
+    const isExplicitOrfen22 = /\borfen\s*22\b/.test(q);
+    if (isExplicitOrfen22) {
+      const xl = bosses.find((b) => b.id === 'orfen_xl');
+      if (xl) return xl;
+    }
+    if (hasTime) {
+      // Nếu có giờ: CHỈ là Orfen XL (22:00) trong khung 21:55-23:15 Thứ 2/4/6!
+      // Orfen ăn bên server địch lúc 14:20 ("Orfen XL 14:20") vẫn là Orfen thường (10đ / Top 5: 1đ)!
+      const targetId = inOrfenXlWindow && hasInvasionFlag ? 'orfen_xl' : 'orfen';
+      const picked = bosses.find((b) => b.id === targetId);
+      if (picked) return picked;
+    } else {
+      const targetId = hasInvasionWord ? 'orfen_xl' : 'orfen';
+      const picked = bosses.find((b) => b.id === targetId);
+      if (picked) return picked;
+    }
+  }
+
+  // 3. Khớp tiêu chuẩn cho tất cả các boss còn lại (bỏ đuôi "xl" / "xam luoc" khi so sánh)
+  const qClean = q.replace(/\bxam\s*luoc\b|\bxl\b/g, ' ').replace(/\s+/g, ' ').trim() || q;
   let best = null;
   let bestScore = 0;
   for (const b of bosses) {
@@ -247,24 +337,25 @@ export function matchBossByName(ocrBossName, bosses, isInvasion = false) {
     for (const c of candidates) {
       const cn = stripAccents(c);
       if (!cn) continue;
-      if (q === cn) {
-        if (1.0 > bestScore) {
-          bestScore = 1.0;
-          best = b;
-        }
-      } else if (q.includes(cn) || cn.includes(q)) {
-        // Ưu tiên chuỗi khớp dài/cụ thể hơn (VD: "quai thu rong xam luoc" thắng "quai thu rong")
-        const ratio = Math.min(cn.length, q.length) / Math.max(cn.length, q.length);
-        const s = 0.85 + 0.12 * ratio;
-        if (s > bestScore) {
-          bestScore = s;
-          best = b;
-        }
-      } else {
-        const s = similarity(q, cn);
-        if (s > bestScore) {
-          bestScore = s;
-          best = b;
+      for (const query of [q, qClean]) {
+        if (query === cn) {
+          if (1.0 > bestScore) {
+            bestScore = 1.0;
+            best = b;
+          }
+        } else if (query.includes(cn) || cn.includes(query)) {
+          const ratio = Math.min(cn.length, query.length) / Math.max(cn.length, query.length);
+          const s = 0.85 + 0.12 * ratio;
+          if (s > bestScore) {
+            bestScore = s;
+            best = b;
+          }
+        } else {
+          const s = similarity(query, cn);
+          if (s > bestScore) {
+            bestScore = s;
+            best = b;
+          }
         }
       }
     }
@@ -272,17 +363,12 @@ export function matchBossByName(ocrBossName, bosses, isInvasion = false) {
 
   if (bestScore < 0.65 || !best) return null;
 
-  // Nếu tên rõ ràng là "Quái Thú Rồng Xâm Lược" / "Rồng XL" hoặc "Orfen Xâm Lược" / "Orfen XL"
-  // -> tự nâng cấp sang bản Boss Thế Giới Xâm Lược (giữ nguyên 6A/A6 XL khi là boss thường ăn bên Xâm Lược)
-  if (hasInvasionFlag) {
-    if (best.id === 'quai_thu_rong' && !/\b(6a|a6)\b/.test(q)) {
-      const xl = bosses.find((b) => b.id === 'rong_xl');
-      if (xl) return xl;
-    }
-    if (best.id === 'orfen') {
-      const xl = bosses.find((b) => b.id === 'orfen_xl');
-      if (xl) return xl;
-    }
+  // Bảo vệ cuối: tránh match nhầm rong_xl/orfen_xl ngoài khung giờ cố định khi có timeStr
+  if (best.id === 'rong_xl' && hasTime && !inRongXlWindow && !isExplicitRongXl) {
+    return bosses.find((b) => b.id === 'quai_thu_rong') || best;
+  }
+  if (best.id === 'orfen_xl' && hasTime && !inOrfenXlWindow) {
+    return bosses.find((b) => b.id === 'orfen') || best;
   }
 
   return best;

@@ -1,88 +1,101 @@
 /**
- * Danh mục Boss Lineage2M đầy đủ dựa theo bảng điểm Clan.
- * - base: Điểm cơ bản (mặc định / Xâm lược gặp đồng minh)
- * - invasion: Điểm Xâm lược (có địch), null nếu không áp dụng Xâm lược
- * - nightMult: Hệ số khung giờ 02:00 - 06:00 (4 cho boss nhỏ 1đ, 2 cho boss 3đ & boss lớn)
- * - top5Base / top5Invasion: Điểm riêng cho Top 5 (VD: Phoenix 30 (2), Orfen XL 30 (2) / 35 (3), Rồng XL 20 (2))
- * - top5Required: Boss thuộc nhóm Top 5 bắt buộc tham gia
- * - specialRule: 'malruk_500k' (>500k dame x2 điểm cơ bản)
- * - sheetColor: Màu chữ cột trên Google Sheets khớp với bảng hiện tại
+ * Danh mục Boss Lineage2M đầy đủ — Bảng điểm Mùa Mới chính thức.
+ * - base: Điểm cơ bản (Boss nhà và boss địch tính điểm như nhau!)
+ * - invasion: Điểm khi Xâm lược có địch (chỉ Rồng XL / Orfen XL dùng để bật top5Invasion 1->2 / 2->3)
+ * - nightMult: Hệ số khung giờ 02:00 - 06:00 (x2 điểm và đồ cho toàn bộ boss)
+ * - top5Base / top5Invasion: Điểm riêng cho Top 5 (VD: Rồng XL 1-2, Orfen XL 2-3, Phoenix 2, TOI 1~4...)
+ * - top5Tag: Ghi chữ "top" ở dòng 3 (hoặc viền đỏ / nền màu theo Style Sheet)
+ * - top5CountInSum: Tính vào tổng công Top 5
+ * - isWhiteToolBoss: 24 Boss nhỏ chạy tool (ngày thường/hòa bình = 0đ; XL có địch từ 08:00-24:00 = 1đ + đồ; sau bảo trì 1h = 1đ + đồ)
+ * - sheetColor: Màu chữ cột trên Google Sheets khớp với bảng công Clan
  */
 
 export const DROP_TYPES = [
   { id: 'hon_do', label: 'Hồn đỏ', shortLabel: 'hồn', points: 1, color: '#ef4444' },
-  { id: 'do_do', label: 'Đồ đỏ', shortLabel: 'Đỏ', points: 5, color: '#dc2626' },
-  { id: 'hon_tim', label: 'Hồn tím', shortLabel: 'hồn tím', points: 10, color: '#a855f7' },
-  { id: 'manh_ct', label: 'Mảnh CT / Mực', shortLabel: 'CT/Mực', points: 10, color: '#c084fc' },
-  { id: 'do_tim', label: 'Đồ tím', shortLabel: 'Tím', points: 50, color: '#7e22ce' }
+  { id: 'do_do', label: 'Đồ đỏ', shortLabel: 'Đỏ', points: 2, color: '#dc2626' },
+  { id: 'hon_tim', label: 'Hồn tím', shortLabel: 'hồn tím', points: 5, color: '#a855f7' },
+  { id: 'manh_ct', label: 'Mảnh CT / Mực', shortLabel: 'CT/Mực', points: 5, color: '#c084fc' },
+  { id: 'do_tim', label: 'Đồ tím', shortLabel: 'Tím', points: 30, color: '#7e22ce' }
 ];
 
 export const TIER_META = {
   orange: { label: 'Đặc biệt', badgeBg: '#f97316', badgeText: '#fff' },
   purple: { label: 'Xâm Lược / World', badgeBg: '#9333ea', badgeText: '#fff' },
-  red: { label: 'Boss Lớn', badgeBg: '#dc2626', badgeText: '#fff' },
+  red: { label: 'Boss Lớn (Top 5)', badgeBg: '#dc2626', badgeText: '#fff' },
   pink: { label: 'Boss Lớn (Cố định)', badgeBg: '#ec4899', badgeText: '#fff' },
   elemental: { label: 'Veora (Nguyên Tố)', badgeBg: '#ea580c', badgeText: '#fff' },
   toi: { label: 'TOI (Tháp Ngạo Mạn)', badgeBg: '#d97706', badgeText: '#fff' },
-  blue_mid: { label: 'Boss Trung (3đ)', badgeBg: '#16a34a', badgeText: '#fff' },
-  blue_small: { label: 'Boss Nhỏ (1đ)', badgeBg: '#2563eb', badgeText: '#fff' }
+  blue_3: { label: 'Boss 3đ', badgeBg: '#2563eb', badgeText: '#fff' },
+  blue_mid: { label: 'Boss 2đ (Clone)', badgeBg: '#16a34a', badgeText: '#fff' },
+  green_1: { label: 'Boss 1đ (Ko tool)', badgeBg: '#0d9488', badgeText: '#fff' },
+  blue_small: { label: 'Boss nhỏ (Tool)', badgeBg: '#64748b', badgeText: '#fff' }
 };
 
 export const DEFAULT_BOSSES = [
-  // === CAM (Đặc biệt) ===
+  // === CAM (Đặc biệt — TOP 5 ĐI) ===
   {
     id: 'malruk',
     name: 'MALRUK',
     shortName: 'Malruk',
     aliases: ['malruk'],
     tier: 'orange',
-    base: 20,
+    base: 10,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
-    top5Malruk500k: 2,
+    top5Malruk500k: null,
     top5Tag: false,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
-    specialRule: 'malruk_500k',
-    note: '>500k dame: Mem 40đ | Top 5: 1đ (<500k) / 2đ (>500k)',
+    specialRule: null,
+    note: 'Boss dễ rồi nên không tính x2 (>500k dame) nữa · Mem 10đ | Top 5: 1đ',
     sheetColor: '#9900ff'
   },
 
-  // === TÍM (XL / World) ===
+  // === TÍM (XL / World — TOP 5 ĐI) ===
   {
     id: 'rong_xl',
     name: 'Rồng XL (12:30)',
     shortName: 'Rồng XL',
-    aliases: ['rong xl', 'rong', 'dragon xl', 'quai thu rong xam luoc', 'quái thú rồng xâm lược', 'rong xam luoc', 'rồng xâm lược', 'dragon beast invasion'],
+    aliases: [
+      'rong xl',
+      'rồng xl',
+      'rong 12:30',
+      'dragon xl',
+      'quai thu rong xam luoc',
+      'quái thú rồng xâm lược',
+      'rong xam luoc',
+      'rồng xâm lược',
+      'dragon beast invasion'
+    ],
     tier: 'purple',
-    base: 15,
-    invasion: 20,
+    base: 10,
+    invasion: 10,
     top5Base: 1,
     top5Invasion: 2,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
-    note: 'Hòa bình: 15 (Top 5: 1) | XL địch: 20 (Top 5: 2)',
+    note: 'Xuất hiện 12:30 Thứ 2, 4, 6 · Mem: 10đ | Top 5: 1đ (hòa bình) / 2đ (XL có địch)',
     sheetColor: '#ff0000'
   },
   {
     id: 'orfen_xl',
     name: 'Orfen XL (22:00)',
     shortName: 'Orfen XL',
-    aliases: ['orfen xl', 'orfen 22', 'orfen xam luoc', 'orfen xâm lược', 'orfen invasion'],
+    aliases: ['orfen xl', 'orfen 22', 'orfen 22:00', 'orfen xam luoc', 'orfen xâm lược', 'orfen invasion'],
     tier: 'purple',
-    base: 30,
-    invasion: 35,
+    base: 15,
+    invasion: 15,
     top5Base: 2,
     top5Invasion: 3,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
-    note: 'Hòa bình: 30 (Top 5: 2) | XL địch: 35 (Top 5: 3)',
+    note: 'Xuất hiện 22:00 Thứ 2, 4, 6 · Mem: 15đ | Top 5: 2đ (hòa bình) / 3đ (XL có địch)',
     sheetColor: '#9900ff'
   },
   {
@@ -91,33 +104,35 @@ export const DEFAULT_BOSSES = [
     shortName: 'Phoenix',
     aliases: ['phoenix', 'phuong hoang', 'phoenix xam luoc', 'phoenix xâm lược', 'phuong hoang xam luoc'],
     tier: 'purple',
-    base: 30,
-    invasion: 35,
+    base: 15,
+    invasion: null,
     top5Base: 2,
     top5Invasion: 2,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
-    note: 'Hòa bình: 30 (Top 5: 2) | XL địch: 35 (Top 5: 2)',
+    alertBanner: 'Có check var — đánh không nghiêm túc không tính điểm!',
+    note: 'Có check var, đánh không nghiêm túc không tính điểm! · Mem: 15đ | Top 5: 2đ',
     sheetColor: '#9900ff'
   },
 
-  // === ĐỎ (Boss Lớn) ===
+  // === ĐỎ (Boss Lớn — TOP 5 ĐI) ===
   {
     id: 'tinh_linh',
     name: 'Tinh Linh',
     shortName: 'Tinh Linh',
     aliases: ['tinh linh', 'tl'],
     tier: 'red',
-    base: 20,
-    invasion: 25,
+    base: 10,
+    invasion: null,
     top5Base: 1,
     top5Invasion: 1,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
+    note: 'Mem: 10đ | Top 5: 1đ',
     sheetColor: '#9900ff'
   },
   {
@@ -126,14 +141,15 @@ export const DEFAULT_BOSSES = [
     shortName: 'Orfen',
     aliases: ['orfen'],
     tier: 'red',
-    base: 20,
-    invasion: 25,
+    base: 10,
+    invasion: null,
     top5Base: 1,
     top5Invasion: 1,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
+    note: 'Mem: 10đ | Top 5: 1đ',
     sheetColor: '#9900ff'
   },
   {
@@ -142,62 +158,32 @@ export const DEFAULT_BOSSES = [
     shortName: 'Laha',
     aliases: ['laha'],
     tier: 'red',
-    base: 20,
-    invasion: 25,
+    base: 10,
+    invasion: null,
     top5Base: 1,
     top5Invasion: 1,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
+    note: 'Mem: 10đ | Top 5: 1đ',
     sheetColor: '#9900ff'
-  },
-  {
-    id: 'core_susceptor',
-    name: 'Core Susceptor',
-    shortName: 'Core',
-    aliases: ['core', 'core susceptor', 'c7'],
-    tier: 'red',
-    base: 10,
-    invasion: 15,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
-    nightMult: 2,
-    top5Required: true,
-    sheetColor: '#ff0000'
-  },
-  {
-    id: 'quai_thu_rong',
-    name: 'Quái Thú Rồng',
-    shortName: '6A',
-    aliases: ['6a', 'a6', 'qtr', 'quai thu rong', 'quái thú rồng', 'dragon beast'],
-    tier: 'red',
-    base: 10,
-    invasion: 15,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
-    nightMult: 2,
-    top5Required: true,
-    sheetColor: '#ff0000'
   },
   {
     id: 'malphas',
     name: 'Malphas',
     shortName: 'Malphas',
     aliases: ['malphas'],
-    tier: 'pink',
-    base: 10,
+    tier: 'red',
+    base: 5,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
-    top5Tag: false,
+    top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
-    top5Required: false,
+    top5Required: true,
+    note: 'Mem: 5đ | Top 5: 1đ',
     sheetColor: '#ff0000'
   },
   {
@@ -205,31 +191,68 @@ export const DEFAULT_BOSSES = [
     name: 'Tisiphone',
     shortName: 'Tisiphone',
     aliases: ['tisiphone', 'tisi'],
-    tier: 'pink',
-    base: 10,
-    invasion: null,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: false,
-    top5CountInSum: true,
-    nightMult: 2,
-    top5Required: false,
-    sheetColor: '#ff0000'
-  },
-  {
-    id: 'harp',
-    name: 'Harp',
-    shortName: 'Harp',
-    aliases: ['harp'],
     tier: 'red',
-    base: 10,
-    invasion: 15,
+    base: 5,
+    invasion: null,
     top5Base: 1,
     top5Invasion: 1,
     top5Tag: true,
     top5CountInSum: true,
     nightMult: 2,
     top5Required: true,
+    note: 'Mem: 5đ | Top 5: 1đ',
+    sheetColor: '#ff0000'
+  },
+  {
+    id: 'core_susceptor',
+    name: 'Core Susceptor',
+    shortName: 'Core',
+    aliases: ['core', 'core susceptor', 'c7'],
+    tier: 'red',
+    base: 5,
+    invasion: null,
+    top5Base: 1,
+    top5Invasion: 1,
+    top5Tag: true,
+    top5CountInSum: true,
+    nightMult: 2,
+    top5Required: true,
+    note: 'Mem: 5đ | Top 5: 1đ',
+    sheetColor: '#ff0000'
+  },
+  {
+    id: 'quai_thu_rong',
+    name: 'Quái Thú Rồng',
+    shortName: '6A',
+    aliases: ['6a', 'a6', 'qtr', 'rong a6', 'rồng a6', 'quai thu rong', 'quái thú rồng', 'dragon beast'],
+    tier: 'red',
+    base: 5,
+    invasion: null,
+    top5Base: 1,
+    top5Invasion: 1,
+    top5Tag: true,
+    top5CountInSum: true,
+    nightMult: 2,
+    top5Required: true,
+    note: 'Giờ ra ngẫu nhiên (khác Rồng XL 12:30) · Mem: 5đ | Top 5: 1đ',
+    sheetColor: '#ff0000'
+  },
+
+  // === XANH DƯƠNG — NHÓM 3Đ (Không thuộc Top 5) ===
+  {
+    id: 'harp',
+    name: 'Harp',
+    shortName: 'Harp',
+    aliases: ['harp'],
+    tier: 'blue_3',
+    base: 3,
+    invasion: null,
+    top5Base: null,
+    top5Invasion: null,
+    top5Tag: false,
+    top5CountInSum: false,
+    nightMult: 2,
+    top5Required: false,
     sheetColor: '#0000ff'
   },
   {
@@ -237,15 +260,15 @@ export const DEFAULT_BOSSES = [
     name: 'Thanatos',
     shortName: 'Thanatos',
     aliases: ['thanatos', 'thana'],
-    tier: 'red',
-    base: 5,
-    invasion: 10,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
+    tier: 'blue_3',
+    base: 3,
+    invasion: null,
+    top5Base: null,
+    top5Invasion: null,
+    top5Tag: false,
+    top5CountInSum: false,
     nightMult: 2,
-    top5Required: true,
+    top5Required: false,
     sheetColor: '#0000ff'
   },
   {
@@ -253,15 +276,15 @@ export const DEFAULT_BOSSES = [
     name: 'Glaki',
     shortName: 'Glaki',
     aliases: ['glaki'],
-    tier: 'red',
-    base: 5,
-    invasion: 10,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
+    tier: 'blue_3',
+    base: 3,
+    invasion: null,
+    top5Base: null,
+    top5Invasion: null,
+    top5Tag: false,
+    top5CountInSum: false,
     nightMult: 2,
-    top5Required: true,
+    top5Required: false,
     sheetColor: '#0000ff'
   },
   {
@@ -269,15 +292,15 @@ export const DEFAULT_BOSSES = [
     name: 'Katan',
     shortName: 'Katan',
     aliases: ['katan'],
-    tier: 'red',
-    base: 5,
-    invasion: 10,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
+    tier: 'blue_3',
+    base: 3,
+    invasion: null,
+    top5Base: null,
+    top5Invasion: null,
+    top5Tag: false,
+    top5CountInSum: false,
     nightMult: 2,
-    top5Required: true,
+    top5Required: false,
     sheetColor: '#0000ff'
   },
   {
@@ -285,15 +308,15 @@ export const DEFAULT_BOSSES = [
     name: 'Flint',
     shortName: 'Flint',
     aliases: ['flint'],
-    tier: 'red',
-    base: 5,
-    invasion: 10,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
+    tier: 'blue_3',
+    base: 3,
+    invasion: null,
+    top5Base: null,
+    top5Invasion: null,
+    top5Tag: false,
+    top5CountInSum: false,
     nightMult: 2,
-    top5Required: true,
+    top5Required: false,
     sheetColor: '#0000ff'
   },
   {
@@ -301,26 +324,26 @@ export const DEFAULT_BOSSES = [
     name: 'Cabrio',
     shortName: 'Cabrio',
     aliases: ['cabrio'],
-    tier: 'red',
-    base: 5,
-    invasion: 10,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: true,
-    top5CountInSum: true,
+    tier: 'blue_3',
+    base: 3,
+    invasion: null,
+    top5Base: null,
+    top5Invasion: null,
+    top5Tag: false,
+    top5CountInSum: false,
     nightMult: 2,
-    top5Required: true,
+    top5Required: false,
     sheetColor: '#0000ff'
   },
 
-  // === VEORA (5 Boss Map Nguyên Tố - không ghi "top", không tính vào mẫu số boss Top 5) ===
+  // === VEORA (5 Boss Map Nguyên Tố — TOP 5 ĐI: 5đ / Top 5: 1đ) ===
   {
     id: 'murf',
     name: 'Murf (Veora)',
     shortName: 'Murf',
     aliases: ['murf'],
     tier: 'elemental',
-    base: 20,
+    base: 5,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -328,7 +351,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'Veora: Mem 20đ | Top 5: 1đ',
+    note: 'Veora: Mem 5đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -337,7 +360,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Silla',
     aliases: ['silla'],
     tier: 'elemental',
-    base: 20,
+    base: 5,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -345,7 +368,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'Veora: Mem 20đ | Top 5: 1đ',
+    note: 'Veora: Mem 5đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -354,7 +377,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Normus',
     aliases: ['normus'],
     tier: 'elemental',
-    base: 20,
+    base: 5,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -362,7 +385,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'Veora: Mem 20đ | Top 5: 1đ',
+    note: 'Veora: Mem 5đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -371,7 +394,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Ukanba',
     aliases: ['ukanba'],
     tier: 'elemental',
-    base: 20,
+    base: 5,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -379,7 +402,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'Veora: Mem 20đ | Top 5: 1đ',
+    note: 'Veora: Mem 5đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -388,7 +411,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Selihorden',
     aliases: ['selihorden', 'seli'],
     tier: 'elemental',
-    base: 30,
+    base: 5,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -396,18 +419,18 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'Veora: Mem 30đ | Top 5: 1đ',
+    note: 'Veora: Mem 5đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
 
-  // === TOI (7 Boss Tháp Ngạo Mạn - không ghi "top", không tính vào mẫu số boss Top 5) ===
+  // === TOI (7 Boss Tháp Ngạo Mạn — TOP 5 ĐI: TOI 1-5 = 10(1), TOI 6 = 20(2), TOI 7 = 40(4)) ===
   {
     id: 'ramdal',
     name: 'Ramdal (TOI)',
     shortName: 'Ramdal',
     aliases: ['ramdal'],
     tier: 'toi',
-    base: 30,
+    base: 10,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -415,7 +438,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'TOI: Mem 30đ | Top 5: 1đ',
+    note: 'TOI 1-5: Mem 10đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -424,7 +447,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Mardil',
     aliases: ['mardil'],
     tier: 'toi',
-    base: 30,
+    base: 10,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -432,7 +455,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'TOI: Mem 30đ | Top 5: 1đ',
+    note: 'TOI 1-5: Mem 10đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -441,7 +464,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Kernon',
     aliases: ['kernon'],
     tier: 'toi',
-    base: 30,
+    base: 10,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -449,7 +472,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'TOI: Mem 30đ | Top 5: 1đ',
+    note: 'TOI 1-5: Mem 10đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -458,7 +481,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Tarim',
     aliases: ['tarim'],
     tier: 'toi',
-    base: 30,
+    base: 10,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -466,7 +489,7 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'TOI: Mem 30đ | Top 5: 1đ',
+    note: 'TOI 1-5: Mem 10đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
@@ -475,7 +498,7 @@ export const DEFAULT_BOSSES = [
     shortName: 'Hallate',
     aliases: ['hallate'],
     tier: 'toi',
-    base: 30,
+    base: 10,
     invasion: null,
     top5Base: 1,
     top5Invasion: 1,
@@ -483,33 +506,16 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'TOI: Mem 30đ | Top 5: 1đ',
+    note: 'TOI 1-5: Mem 10đ | Top 5: 1đ',
     sheetColor: '#e65100'
   },
   {
     id: 'bella',
-    name: 'Bella (TOI)',
+    name: 'Bella (TOI 6)',
     shortName: 'Bella',
     aliases: ['bella'],
     tier: 'toi',
-    base: 70,
-    invasion: null,
-    top5Base: 1,
-    top5Invasion: 1,
-    top5Tag: false,
-    top5CountInSum: true,
-    nightMult: 2,
-    top5Required: false,
-    note: 'TOI: Mem 70đ | Top 5: 1đ',
-    sheetColor: '#9900ff'
-  },
-  {
-    id: 'shuriel',
-    name: 'Shuriel (TOI)',
-    shortName: 'Shuriel',
-    aliases: ['shuriel'],
-    tier: 'toi',
-    base: 100,
+    base: 20,
     invasion: null,
     top5Base: 2,
     top5Invasion: 2,
@@ -517,19 +523,36 @@ export const DEFAULT_BOSSES = [
     top5CountInSum: true,
     nightMult: 2,
     top5Required: false,
-    note: 'TOI: Mem 100đ | Top 5: 2đ',
+    note: 'TOI 6: Mem 20đ | Top 5: 2đ',
+    sheetColor: '#9900ff'
+  },
+  {
+    id: 'shuriel',
+    name: 'Shuriel (TOI 7)',
+    shortName: 'Shuriel',
+    aliases: ['shuriel'],
+    tier: 'toi',
+    base: 40,
+    invasion: null,
+    top5Base: 4,
+    top5Invasion: 4,
+    top5Tag: false,
+    top5CountInSum: true,
+    nightMult: 2,
+    top5Required: false,
+    note: 'TOI 7: Mem 40đ | Top 5: 4đ',
     sheetColor: '#9900ff'
   },
 
-  // === XANH DƯƠNG - NHÓM 3/8 (Clone được chạm, 2h-6h x2 theo bảng công thực tế) ===
+  // === XANH LÁ — NHÓM 2Đ (CLONE ĐƯỢC ĐI) ===
   {
     id: 'randor',
     name: 'Randor',
     shortName: 'Randor',
     aliases: ['randor'],
     tier: 'blue_mid',
-    base: 3,
-    invasion: 8,
+    base: 2,
+    invasion: null,
     nightMult: 2,
     note: 'clone được chạm, clone chết không được báo miss',
     sheetColor: '#6aa84f'
@@ -540,8 +563,8 @@ export const DEFAULT_BOSSES = [
     shortName: 'Andras',
     aliases: ['andras'],
     tier: 'blue_mid',
-    base: 3,
-    invasion: 8,
+    base: 2,
+    invasion: null,
     nightMult: 2,
     note: 'clone được chạm, clone chết không được báo miss',
     sheetColor: '#6aa84f'
@@ -552,8 +575,8 @@ export const DEFAULT_BOSSES = [
     shortName: '4F',
     aliases: ['4f', 'c4', 'cruma t4', 'cruma 4f', 't4', 'cruma o ue', 'cruma ô uế', 'o ue'],
     tier: 'blue_mid',
-    base: 3,
-    invasion: 8,
+    base: 2,
+    invasion: null,
     nightMult: 2,
     note: 'clone được chạm, clone chết không được báo miss',
     sheetColor: '#6aa84f'
@@ -564,8 +587,8 @@ export const DEFAULT_BOSSES = [
     shortName: 'Hysi',
     aliases: ['hysi', 'hysilome'],
     tier: 'blue_mid',
-    base: 3,
-    invasion: 8,
+    base: 2,
+    invasion: null,
     nightMult: 2,
     note: 'clone được chạm, clone chết không được báo miss',
     sheetColor: '#6aa84f'
@@ -576,8 +599,8 @@ export const DEFAULT_BOSSES = [
     shortName: 'Gương',
     aliases: ['guong', 'gương', 'guong lang quen', 'gương lãng quên', 'mirror', 'glq'],
     tier: 'blue_mid',
-    base: 3,
-    invasion: 8,
+    base: 2,
+    invasion: null,
     nightMult: 2,
     note: 'clone được chạm, clone chết không được báo miss',
     sheetColor: '#6aa84f'
@@ -588,14 +611,32 @@ export const DEFAULT_BOSSES = [
     shortName: 'Samuel',
     aliases: ['samuel', 'sam'],
     tier: 'blue_mid',
-    base: 3,
-    invasion: 8,
+    base: 2,
+    invasion: null,
     nightMult: 2,
     note: 'clone được chạm, clone chết không được báo miss',
     sheetColor: '#6aa84f'
   },
 
-  // === XANH DƯƠNG - NHÓM 1/5 (Boss nhỏ, 2h-6h x4) ===
+  // === XANH LÁ NHẠT — NHÓM 1Đ (CLONE ĐƯỢC ĐI · tool ko chạy đc -> LUÔN tính điểm mọi ngày!) ===
+  ...[
+    { id: 'corun', name: 'Corun', shortName: 'Corun', aliases: ['corun'] },
+    { id: 'kien_chua', name: 'Kiến Chúa', shortName: 'Kiến', aliases: ['kien', 'kiến', 'kien chua', 'queen ant'] },
+    { id: 'savan', name: 'Savan', shortName: 'Savan', aliases: ['savan'] },
+    { id: 'lepiro', name: 'Lepiro', shortName: 'Lepiro', aliases: ['lepiro'] }
+  ].map((b) => ({
+    ...b,
+    tier: 'green_1',
+    base: 1,
+    invasion: null,
+    nightMult: 2,
+    isWhiteToolBoss: false,
+    top5Required: false,
+    note: 'tool ko chạy đc — luôn tính điểm cả ngày thường',
+    sheetColor: '#434343'
+  })),
+
+  // === TRẮNG — 24 BOSS NHỎ CHẠY TOOL (Ngày bt/hòa bình: 0đ; XL có địch 8h-24h & sau bảo trì 1h: 1đ + đồ) ===
   ...[
     { id: 'enkura', name: 'Enkura', shortName: 'Enkura', aliases: ['enkura'] },
     { id: 'tempest', name: 'Tempest', shortName: 'Tempest', aliases: ['tempest'] },
@@ -609,8 +650,6 @@ export const DEFAULT_BOSSES = [
     { id: 'felis', name: 'Felis', shortName: 'Felis', aliases: ['felis'] },
     { id: 'gahareth', name: 'Gahareth', shortName: 'Gahareth', aliases: ['gahareth', 'gaha'] },
     { id: 'behemoth', name: 'Behemoth', shortName: 'Behemoth', aliases: ['behemoth', 'behe'] },
-    { id: 'corun', name: 'Corun', shortName: 'Corun', aliases: ['corun'] },
-    { id: 'lepiro', name: 'Lepiro', shortName: 'Lepiro', aliases: ['lepiro'] },
     { id: 'talkin', name: 'Talkin', shortName: 'Talkin', aliases: ['talkin'] },
     { id: 'timitris', name: 'Timitris', shortName: 'Timitris', aliases: ['timitris', 'timi'] },
     { id: 'matura', name: 'Matura', shortName: 'Matura', aliases: ['matura'] },
@@ -618,7 +657,6 @@ export const DEFAULT_BOSSES = [
     { id: 'stonegeist', name: 'Stonegeist', shortName: 'Stone', aliases: ['stone', 'stonegeist'] },
     { id: 'balbo', name: 'Balbo', shortName: 'Balbo', aliases: ['balbo'] },
     { id: 'tromba', name: 'Tromba', shortName: 'Tromba', aliases: ['tromba'] },
-    { id: 'kien_chua', name: 'Kiến Chúa', shortName: 'Kiến', aliases: ['kien', 'kiến', 'kien chua', 'queen ant'] },
     {
       id: 'cruma_outside',
       name: 'Quái đột biến Cruma (Cruma OutSide)',
@@ -628,15 +666,16 @@ export const DEFAULT_BOSSES = [
     { id: 'timiniel', name: 'Timiniel', shortName: 'Timiniel', aliases: ['timiniel'] },
     { id: 'selu', name: 'Selu', shortName: 'Selu', aliases: ['selu'] },
     { id: 'pan_draeed', name: "Pan Dra'eed", shortName: 'Pan Dra', aliases: ['pan dra', 'pan draeed'] },
-    { id: 'savan', name: 'Savan', shortName: 'Savan', aliases: ['savan'] },
     { id: 'black_lily', name: 'Black Lily', shortName: 'Lily', aliases: ['lily', 'black lily'] }
   ].map((b) => ({
     ...b,
     tier: 'blue_small',
     base: 1,
-    invasion: 5,
-    nightMult: 4,
+    invasion: null,
+    nightMult: 2,
+    isWhiteToolBoss: true,
     top5Required: false,
+    note: 'chạy tool nên không tính điểm, ngày XL có địch tắt tool từ 8h-24h tự def = 1đ + đồ (và dây 1h sau bảo trì)',
     sheetColor: '#434343'
   }))
 ];

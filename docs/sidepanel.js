@@ -3,8 +3,10 @@ import { APPS_SCRIPT_CODE } from './data/apps-script-template.js';
 import {
   DEFAULT_CLAN_RULES,
   calculateBossScore,
+  evaluateWhiteToolBossRule,
   getDropPointValue,
   getMemberFinalScore,
+  isInvasionSchedule,
   isNightWindow,
   parseRow3DropNote,
   parseTimeStr
@@ -20,7 +22,7 @@ import {
   scanBossHistoryWithGemini,
   scanScreenshotsWithGemini
 } from './utils/ocr.js';
-import { detectPageDropsWithCanvas } from './utils/drop-detector.js';
+import { analyzeBossHistoryPageWithCanvas } from './utils/drop-detector.js';
 
 // ==================== RARITY DROP PILL PALETTE ====================
 const DROP_PILL_STYLE = {
@@ -38,12 +40,15 @@ const TIER_MOOD = {
   pink: { accent: '#ec4899', lightTint: 'linear-gradient(135deg, rgba(236,72,153,0.08), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(236,72,153,0.17), rgba(18,21,30,0.96))', tagBg: 'rgba(236,72,153,0.13)', lightTag: '#be185d', darkTag: '#fbcfe8' },
   elemental: { accent: '#ea580c', lightTint: 'linear-gradient(135deg, rgba(234,88,12,0.09), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(234,88,12,0.18), rgba(18,21,30,0.96))', tagBg: 'rgba(234,88,12,0.14)', lightTag: '#c2410c', darkTag: '#fdba74' },
   toi: { accent: '#d97706', lightTint: 'linear-gradient(135deg, rgba(217,119,6,0.10), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(217,119,6,0.20), rgba(18,21,30,0.96))', tagBg: 'rgba(217,119,6,0.15)', lightTag: '#b45309', darkTag: '#fcd34d' },
+  blue_3: { accent: '#2563eb', lightTint: 'linear-gradient(135deg, rgba(37,99,235,0.08), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(37,99,235,0.16), rgba(18,21,30,0.96))', tagBg: 'rgba(37,99,235,0.13)', lightTag: '#1d4ed8', darkTag: '#93c5fd' },
   blue_mid: { accent: '#16a34a', lightTint: 'linear-gradient(135deg, rgba(22,163,74,0.08), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(22,163,74,0.16), rgba(18,21,30,0.96))', tagBg: 'rgba(22,163,74,0.13)', lightTag: '#15803d', darkTag: '#86efac' },
+  green_1: { accent: '#0d9488', lightTint: 'linear-gradient(135deg, rgba(13,148,136,0.08), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(13,148,136,0.16), rgba(18,21,30,0.96))', tagBg: 'rgba(13,148,136,0.13)', lightTag: '#0f766e', darkTag: '#5eead4' },
   blue_small: { accent: '#6366f1', lightTint: 'linear-gradient(135deg, rgba(99,102,241,0.07), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(99,102,241,0.15), rgba(18,21,30,0.96))', tagBg: 'rgba(99,102,241,0.12)', lightTag: '#4f46e5', darkTag: '#c7d2fe' },
   night: { accent: '#f59e0b', lightTint: 'linear-gradient(135deg, rgba(245,158,11,0.10), rgba(248,250,252,0.96))', darkTint: 'linear-gradient(135deg, rgba(245,158,11,0.18), rgba(18,21,30,0.96))', tagBg: 'rgba(245,158,11,0.15)', lightTag: '#b45309', darkTag: '#fde68a' }
 };
 
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
+const RULES_SCHEMA_VERSION = 's2_2026_12';
 const REMOTE_VERSION_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/version.json';
 const LIVE_WEB_APP_URL = 'https://phcgnguyen19.github.io/l2m-boss-attendance/';
 const WEB_STORAGE_PREFIX = 'l2m_ba_v2_';
@@ -109,6 +114,8 @@ const state = {
   recentBossIds: [],
 
   selectedBossId: null,
+  dayMode: 'normal', // 'normal' | 'xl_enemy' | 'maintenance'
+  maintOpenTime: '08:00',
   invasionEnemy: false,
   dropCounts: {},
   selectedMemberRows: new Set(),
@@ -133,6 +140,8 @@ const state = {
   activeTab: 'checkin',
   batchItems: [],
   batchEdges: [],
+  batchHideUnchecked: false,
+  batchParticipantHints: {}, // { [key]: number } lưu số Tham gia (N) từ ảnh Lịch sử để đối chiếu ở Tab 2
   isBatchSubmitting: false,
   historyFilter: 'unfilled',
   lastSyncTs: 0,
@@ -212,6 +221,8 @@ const dom = {
   previewRegularScore: $('previewRegularScore'),
   previewSpecialScores: $('previewSpecialScores'),
   btnToggleBossDrawer: $('btnToggleBossDrawer'),
+  bossAlertBanner: $('bossAlertBanner'),
+  bossAlertText: $('bossAlertText'),
 
   top5SpecialToggleWrap: $('top5SpecialToggleWrap'),
   chkUseTop5Special: $('chkUseTop5Special'),
@@ -240,6 +251,7 @@ const dom = {
   // Roster
   selectedCount: $('selectedCount'),
   totalMemberCount: $('totalMemberCount'),
+  participantCompareBadge: $('participantCompareBadge'),
   btnCopyPrev: $('btnCopyPrev'),
   btnToggleTop5: $('btnToggleTop5'),
   btnSelectedOnly: $('btnSelectedOnly'),
@@ -256,8 +268,13 @@ const dom = {
   batchDropzone: $('batchDropzone'),
   batchStatusText: $('batchStatusText'),
   batchFileInput: $('batchFileInput'),
+  batchDayModeSeg: $('batchDayModeSeg'),
+  batchMaintTimeWrap: $('batchMaintTimeWrap'),
+  maintOpenTimeInput: $('maintOpenTimeInput'),
+  maintWindowHint: $('maintWindowHint'),
   batchSelectedCount: $('batchSelectedCount'),
   batchTotalCount: $('batchTotalCount'),
+  btnBatchHideUnchecked: $('btnBatchHideUnchecked'),
   btnBatchSortTime: $('btnBatchSortTime'),
   btnBatchReverse: $('btnBatchReverse'),
   btnBatchAddRow: $('btnBatchAddRow'),
@@ -305,6 +322,7 @@ const dom = {
   edBossTop5Mode: $('edBossTop5Mode'),
   edBossColorDots: $('edBossColorDots'),
   edBossColorCustom: $('edBossColorCustom'),
+  edBossWhiteTool: $('edBossWhiteTool'),
   btnDeleteBoss: $('btnDeleteBoss'),
   btnCancelBossEditor: $('btnCancelBossEditor'),
   btnSaveBossEditor: $('btnSaveBossEditor'),
@@ -363,11 +381,15 @@ async function loadStorage() {
     'sheetStyle',
     'selectedSheet',
     'bosses',
+    'rulesSchemaVersion',
     'presets',
     'ocrAliases',
     'history',
     'recentBossIds',
+    'dayMode',
+    'maintOpenTime',
     'invasionEnemy',
+    'batchParticipantHints',
     'lastSubmittedRows',
     'cachedMembers',
     'cachedSheets'
@@ -385,14 +407,19 @@ async function loadStorage() {
       state.geminiModel = data.geminiModel;
     }
   }
+
+  const needsSeason2Migration = data.rulesSchemaVersion !== RULES_SCHEMA_VERSION;
+
   if (data.clanRules) {
     state.clanRules = {
       ...structuredClone(DEFAULT_CLAN_RULES),
       ...data.clanRules,
-      dropPoints: {
-        ...DEFAULT_CLAN_RULES.dropPoints,
-        ...(data.clanRules.dropPoints || {})
-      }
+      dropPoints: needsSeason2Migration
+        ? { ...DEFAULT_CLAN_RULES.dropPoints }
+        : {
+            ...DEFAULT_CLAN_RULES.dropPoints,
+            ...(data.clanRules.dropPoints || {})
+          }
     };
   }
   if (data.sheetStyle && typeof data.sheetStyle === 'object') {
@@ -408,7 +435,6 @@ async function loadStorage() {
       quai_thu_rong: { old: 'QTR', next: '6A' },
       cruma_outside: { old: 'Cruma OS', next: 'Đầm' }
     };
-    const veoraIds = new Set(['murf', 'silla', 'normus', 'ukanba', 'selihorden']);
     const savedIds = new Set();
 
     state.bosses = data.bosses.map((saved) => {
@@ -419,44 +445,61 @@ async function loadStorage() {
       let shortName = saved.shortName;
       const ren = renamedDefaults[saved.id];
       if (ren && (!shortName || shortName === ren.old)) shortName = ren.next;
-      // Nâng cấp điểm Veora nếu vẫn đang ở bản mặc định cũ (10đ -> 20đ / 30đ)
-      let base = saved.base;
-      let invasion = saved.invasion;
-      if (veoraIds.has(saved.id) && base === 10 && invasion === 15) {
-        base = def.base;
-        invasion = def.invasion;
+
+      if (needsSeason2Migration) {
+        // Tự động chuyển đổi sang Bảng điểm Mùa Mới chính thức (giữ nguyên tên cột ngắn nếu người dùng tự đặt)
+        return {
+          ...structuredClone(def),
+          shortName: shortName || def.shortName,
+          aliases: mergedAliases
+        };
       }
+
       return {
         ...saved,
-        name: def.name,
-        shortName,
-        base,
-        invasion,
-        tier: def.tier,
+        name: saved.name || def.name,
+        shortName: shortName || def.shortName,
         aliases: mergedAliases,
-        sheetColor: def.sheetColor,
-        top5Base: def.top5Base ?? null,
-        top5Invasion: def.top5Invasion ?? null,
-        top5Malruk500k: def.top5Malruk500k ?? null,
-        top5Tag: Boolean(def.top5Tag),
-        top5CountInSum: Boolean(def.top5CountInSum),
-        top5Required: Boolean(def.top5Required),
-        note: def.note || saved.note || ''
+        isWhiteToolBoss: saved.isWhiteToolBoss !== undefined ? Boolean(saved.isWhiteToolBoss) : Boolean(def.isWhiteToolBoss),
+        alertBanner: def.alertBanner || saved.alertBanner || '',
+        note: saved.note || def.note || ''
       };
     });
 
-    // Tự động bổ sung các Boss mới (VD: 7 boss TOI) nếu chưa có trong bộ nhớ lưu cũ
+    // Tự động bổ sung các Boss mặc định mới nếu chưa có
     for (const def of DEFAULT_BOSSES) {
       if (!savedIds.has(def.id)) {
         state.bosses.push(structuredClone(def));
       }
     }
   }
+
+  if (needsSeason2Migration) {
+    saveStorage({
+      bosses: state.bosses,
+      clanRules: state.clanRules,
+      rulesSchemaVersion: RULES_SCHEMA_VERSION
+    });
+  }
+
   if (Array.isArray(data.presets)) state.presets = data.presets;
   if (data.ocrAliases && typeof data.ocrAliases === 'object') state.ocrAliases = data.ocrAliases;
   if (Array.isArray(data.history)) state.history = data.history;
   if (Array.isArray(data.recentBossIds)) state.recentBossIds = data.recentBossIds;
-  if (typeof data.invasionEnemy === 'boolean') state.invasionEnemy = data.invasionEnemy;
+
+  if (data.dayMode === 'normal' || data.dayMode === 'xl_enemy' || data.dayMode === 'maintenance') {
+    state.dayMode = data.dayMode;
+  } else if (typeof data.invasionEnemy === 'boolean') {
+    state.dayMode = data.invasionEnemy ? 'xl_enemy' : 'normal';
+  }
+  state.invasionEnemy = state.dayMode === 'xl_enemy';
+  if (data.maintOpenTime) {
+    state.maintOpenTime = parseTimeStr(data.maintOpenTime).formatted;
+  }
+  if (data.batchParticipantHints && typeof data.batchParticipantHints === 'object') {
+    state.batchParticipantHints = data.batchParticipantHints;
+  }
+
   if (Array.isArray(data.lastSubmittedRows)) state.lastSubmittedRows = data.lastSubmittedRows;
   if (Array.isArray(data.cachedMembers)) state.members = data.cachedMembers;
   if (Array.isArray(data.cachedSheets)) state.sheets = data.cachedSheets;
@@ -772,7 +815,7 @@ function mergeSheetRecentColumns(recentCols, sheetName) {
   for (const rc of recentCols) {
     const exists = state.history.some((h) => h.sheetName === sheetName && h.colIndex === rc.colIndex);
     if (!exists) {
-      const matchedBoss = matchBossByName(rc.bossTitle, state.bosses);
+      const matchedBoss = matchBossByName(rc.bossTitle, state.bosses, { timeStr: rc.time });
       state.history.push({
         id: `sheet_${sheetName}_${rc.colIndex}`,
         colIndex: rc.colIndex,
@@ -789,7 +832,7 @@ function mergeSheetRecentColumns(recentCols, sheetName) {
         malruk500kRows: [],
         dropCounts: {},
         extraDropPoints: 0,
-        invasionEnemy: String(rc.dropNote || '').includes('XL'),
+        invasionEnemy: /\bxl\b/i.test(String(rc.bossTitle || '')) || String(rc.dropNote || '').includes('XL'),
         multOverride: 'auto',
         timestamp: Date.now(),
         fromSheet: true
@@ -817,13 +860,73 @@ function renderSheetDropdown() {
   }
 }
 
+function formatMaintEndTime(openTimeStr) {
+  const open = parseTimeStr(openTimeStr || '08:00');
+  const endTotal = Math.min(23 * 60 + 59, open.hours * 60 + open.minutes + 60);
+  const eh = String(Math.floor(endTotal / 60)).padStart(2, '0');
+  const em = String(endTotal % 60).padStart(2, '0');
+  return `${open.formatted}–${eh}:${em}`;
+}
+
+function applyDayModeFilterToBatch() {
+  for (const item of state.batchItems) {
+    const boss = state.bosses.find((b) => b.id === item.bossId) || null;
+    const rule = evaluateWhiteToolBossRule(boss, {
+      dayMode: state.dayMode,
+      timeStr: item.time,
+      maintOpenTime: state.maintOpenTime
+    });
+    item.toolSkipped = rule.skipped;
+    item.toolReason = rule.reason;
+    if (!item.manualCheckOverride) {
+      item.checked = !item.dupColLetter && !rule.skipped;
+    }
+  }
+}
+
+async function setDayMode(nextMode, { silent = false } = {}) {
+  const valid = nextMode === 'xl_enemy' || nextMode === 'maintenance' ? nextMode : 'normal';
+  state.dayMode = valid;
+  state.invasionEnemy = valid === 'xl_enemy';
+  await saveStorage({ dayMode: state.dayMode, invasionEnemy: state.invasionEnemy });
+  renderInvasionToggle();
+  applyDayModeFilterToBatch();
+  renderBatchList();
+  updateScorePreview();
+  if (!silent) {
+    const msgMap = {
+      normal: '📅 Ngày thường / Đồng minh (tự bỏ 24 boss nhỏ chạy tool)',
+      xl_enemy: '⚔️ XL Có Địch (bỏ boss nhỏ 0–8h, tính 8–24h · Top 5 Rồng/Orfen XL tăng)',
+      maintenance: `🔧 Ngày Bảo trì T4 (chỉ tính boss nhỏ khung ${formatMaintEndTime(state.maintOpenTime)})`
+    };
+    showToast(msgMap[valid], 'info', 2200);
+  }
+}
+
 function renderInvasionToggle() {
-  if (state.invasionEnemy) {
+  if (state.dayMode === 'xl_enemy') {
     dom.btnInvasionToggle.className = 'invasion-pill enemy';
     dom.invasionLabel.textContent = 'XL Địch';
+  } else if (state.dayMode === 'maintenance') {
+    dom.btnInvasionToggle.className = 'invasion-pill maint';
+    dom.invasionLabel.textContent = 'Bảo trì';
   } else {
     dom.btnInvasionToggle.className = 'invasion-pill ally';
-    dom.invasionLabel.textContent = 'Cơ bản';
+    dom.invasionLabel.textContent = 'Thường / ĐM';
+  }
+  if (dom.batchDayModeSeg) {
+    dom.batchDayModeSeg.querySelectorAll('.dm-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.daymode === state.dayMode);
+    });
+  }
+  if (dom.batchMaintTimeWrap) {
+    dom.batchMaintTimeWrap.classList.toggle('hidden', state.dayMode !== 'maintenance');
+  }
+  if (dom.maintOpenTimeInput) {
+    dom.maintOpenTimeInput.value = state.maintOpenTime || '08:00';
+  }
+  if (dom.maintWindowHint) {
+    dom.maintWindowHint.textContent = `→ tính ${formatMaintEndTime(state.maintOpenTime)}`;
   }
 }
 
@@ -974,7 +1077,7 @@ function loadQueueColumn(colIndex, silent = false) {
   dom.manualBaseInput.value = '';
   dom.extraDropInput.value = '0';
 
-  const matchedBoss = matchBossByName(col.bossTitle, state.bosses);
+  const matchedBoss = matchBossByName(col.bossTitle, state.bosses, { timeStr: col.time });
   if (matchedBoss) {
     selectBoss(matchedBoss.id, { keepSelections: true });
   } else {
@@ -1024,6 +1127,14 @@ function selectBoss(bossId, { keepSelections = false } = {}) {
   }
 
   dom.selectedBossNote.textContent = boss.note ? `Lưu ý: ${boss.note}` : '';
+  if (dom.bossAlertBanner && dom.bossAlertText) {
+    if (boss.alertBanner) {
+      dom.bossAlertText.textContent = boss.alertBanner;
+      dom.bossAlertBanner.classList.remove('hidden');
+    } else {
+      dom.bossAlertBanner.classList.add('hidden');
+    }
+  }
   dom.top5RequiredBadge.classList.toggle('hidden', !boss.top5Required);
   dom.malrukHint.classList.toggle('hidden', boss.specialRule !== 'malruk_500k');
 
@@ -1093,6 +1204,8 @@ function updateScorePreview() {
     dom.previewSpecialScores.textContent = '';
     dom.previewRow3Text.classList.add('hidden');
     dom.top5SpecialToggleWrap.classList.add('hidden');
+    if (dom.bossAlertBanner) dom.bossAlertBanner.classList.add('hidden');
+    renderParticipantCompareBadge();
     updateFooter();
     return;
   }
@@ -1127,6 +1240,7 @@ function updateScorePreview() {
     dom.top5SpecialToggleWrap.classList.add('hidden');
   }
   dom.previewSpecialScores.textContent = specials.length ? `· ${specials.join(' · ')}` : '';
+  renderParticipantCompareBadge();
   updateFooter();
 }
 
@@ -1186,9 +1300,95 @@ function renderPresets() {
   }
 }
 
+function pruneAndSaveParticipantHints() {
+  const entries = Object.entries(state.batchParticipantHints || {});
+  if (entries.length > 360) {
+    state.batchParticipantHints = Object.fromEntries(entries.slice(entries.length - 300));
+  }
+  saveStorage({ batchParticipantHints: state.batchParticipantHints });
+}
+
+function recordParticipantHint({ sheetName, colIndex, bossId, shortName, timeStr, count }) {
+  const n = Number(count);
+  if (!n || isNaN(n) || n <= 0) return;
+  const sName = String(sheetName || state.selectedSheet || '');
+  const t = timeStr ? parseTimeStr(timeStr).formatted : '';
+  if (colIndex) {
+    state.batchParticipantHints[`${sName}|col:${colIndex}`] = n;
+  }
+  if (bossId && t) {
+    state.batchParticipantHints[`${sName}|${bossId}|${t}`] = n;
+    state.batchParticipantHints[`${bossId}|${t}`] = n;
+  }
+  if (shortName && t) {
+    const sk = stripAccents(shortName);
+    if (sk) {
+      state.batchParticipantHints[`${sName}|${sk}|${t}`] = n;
+      state.batchParticipantHints[`${sk}|${t}`] = n;
+    }
+  }
+}
+
+function getExpectedParticipantCount() {
+  const hints = state.batchParticipantHints || {};
+  const sName = String(state.selectedSheet || '');
+  const queueCol = getActiveQueueColumn();
+  if (queueCol) {
+    const byCol = hints[`${sName}|col:${queueCol.colIndex}`];
+    if (byCol > 0) return byCol;
+  }
+  const boss = getSelectedBoss();
+  const t = dom.bossTimeInput?.value ? parseTimeStr(dom.bossTimeInput.value).formatted : '';
+  if (!t) return null;
+  if (boss) {
+    const bySheetId = hints[`${sName}|${boss.id}|${t}`];
+    if (bySheetId > 0) return bySheetId;
+    const byId = hints[`${boss.id}|${t}`];
+    if (byId > 0) return byId;
+    const sk = stripAccents(boss.shortName);
+    if (sk) {
+      const bySheetShort = hints[`${sName}|${sk}|${t}`];
+      if (bySheetShort > 0) return bySheetShort;
+      const byShort = hints[`${sk}|${t}`];
+      if (byShort > 0) return byShort;
+    }
+  }
+  if (queueCol?.bossTitle) {
+    const qk = stripAccents(queueCol.bossTitle.replace(/\bxl\b/gi, '').trim());
+    if (qk) {
+      const byQ = hints[`${sName}|${qk}|${t}`] || hints[`${qk}|${t}`];
+      if (byQ > 0) return byQ;
+    }
+  }
+  return null;
+}
+
+function renderParticipantCompareBadge() {
+  if (!dom.participantCompareBadge) return;
+  const expected = getExpectedParticipantCount();
+  if (!expected) {
+    dom.participantCompareBadge.classList.add('hidden');
+    return;
+  }
+  const selected = state.selectedMemberRows.size;
+  const diff = selected - expected;
+  if (diff === 0) {
+    dom.participantCompareBadge.className = 'compare-pill ok';
+    dom.participantCompareBadge.textContent = `✓ Đủ ${expected}ng`;
+  } else if (diff < 0) {
+    dom.participantCompareBadge.className = 'compare-pill warn';
+    dom.participantCompareBadge.textContent = `Game ${expected} · thiếu ${Math.abs(diff)}`;
+  } else {
+    dom.participantCompareBadge.className = 'compare-pill over';
+    dom.participantCompareBadge.textContent = `Game ${expected} · dư ${diff}`;
+  }
+  dom.participantCompareBadge.title = `Ảnh Lịch sử hạ Boss ghi Tham gia (${expected}) · Hiện đang tick ${selected} người`;
+}
+
 function renderMembers() {
   dom.totalMemberCount.textContent = state.members.length;
   dom.selectedCount.textContent = state.selectedMemberRows.size;
+  renderParticipantCompareBadge();
 
   if (state.members.length === 0) {
     dom.memberGrid.innerHTML = '<div class="empty-state">Chưa có danh sách thành viên.<br/>Vào tab <strong>Cài đặt</strong> để kết nối Google Sheets.</div>';
@@ -1816,10 +2016,10 @@ function renderStyleMiniSheet() {
   const fSize = rawFs >= 6 && rawFs <= 36 ? `${Math.min(14, Math.max(9, rawFs))}px` : '10.5px';
 
   const cols = [
-    { title: 'Phoenix\n00:18', color: '#9900ff', xl: false, top5: true, drop: '1 Đỏ', dropBg: '#ea9999', t5Val: 2, memVal: 35 },
-    { title: 'Rồng XL\n12:33', color: '#ff0000', xl: true, top5: true, drop: '1 MMN', dropBg: '#b4a7d6', t5Val: 2, memVal: 40 },
-    { title: 'Glaki\n03:29', color: '#0000ff', xl: false, top5: true, drop: 'x2', dropBg: '#d9ead3', t5Val: 2, memVal: 10 },
-    { title: 'Randor\n16:06', color: '#6aa84f', xl: false, top5: false, drop: '', dropBg: '#ffffff', t5Val: '', memVal: 3 }
+    { title: 'Phoenix\n00:18', color: '#9900ff', xl: false, top5: true, drop: '1 Đỏ', dropBg: '#ea9999', t5Val: 2, memVal: 17 },
+    { title: 'Rồng XL\n12:33', color: '#ff0000', xl: true, top5: true, drop: '1 CT/Mực', dropBg: '#b4a7d6', t5Val: 2, memVal: 15 },
+    { title: 'Glaki\n03:29', color: '#0000ff', xl: false, top5: false, drop: 'x2', dropBg: '#d9ead3', t5Val: '', memVal: 6 },
+    { title: 'Randor\n16:06', color: '#6aa84f', xl: false, top5: false, drop: '', dropBg: '#ffffff', t5Val: '', memVal: 2 }
   ];
 
   const row2 =
@@ -1895,7 +2095,7 @@ function renderClanRulesInputs() {
 function classifyBossColorBucket(b) {
   const c = String(b.sheetColor || '').toLowerCase();
   if (c === '#9900ff') return 'purple';
-  if (c === '#ff0000') return 'red';
+  if (c === '#ff0000' || c === '#e65100') return 'red';
   if (c === '#0000ff') return 'blue';
   if (c === '#6aa84f') return 'green';
   return 'white';
@@ -1911,6 +2111,7 @@ function openBossEditor(boss = null) {
   dom.edBossTop5.value = boss && boss.top5Base != null ? boss.top5Base : '';
   dom.edBossNightMult.value = String(boss?.nightMult || 2);
   dom.edBossTop5Mode.value = boss?.top5Tag ? 'required' : (boss?.top5CountInSum || boss?.top5Base != null) ? 'special' : 'none';
+  if (dom.edBossWhiteTool) dom.edBossWhiteTool.checked = Boolean(boss?.isWhiteToolBoss);
 
   const color = (boss?.sheetColor || '#434343').toLowerCase();
   dom.edBossColorCustom.value = /^#[0-9a-f]{6}$/i.test(color) ? color : '#434343';
@@ -1969,7 +2170,9 @@ function renderBossConfigList() {
       ? '<span class="bt-t5-tag">★ TOP 5</span>'
       : isSp
         ? '<span class="bt-t5-tag sp">★ Top5 ĐB</span>'
-        : '';
+        : b.isWhiteToolBoss
+          ? '<span class="batch-tool-tag">🤖 Tool</span>'
+          : '';
 
     const row = document.createElement('div');
     row.className = 'bt-row';
@@ -1994,7 +2197,7 @@ function renderBossConfigList() {
 function exportClanConfigJson() {
   const payload = {
     schema: 'l2m-boss-attendance-clan-config',
-    version: '2.5',
+    version: '2.8',
     exportedAt: new Date().toISOString(),
     clanRules: state.clanRules,
     sheetStyle: state.sheetStyle,
@@ -2040,6 +2243,7 @@ async function importClanConfigJson(file) {
     await saveStorage({
       bosses: state.bosses,
       clanRules: state.clanRules,
+      rulesSchemaVersion: RULES_SCHEMA_VERSION,
       sheetStyle: state.sheetStyle,
       presets: state.presets,
       ocrAliases: state.ocrAliases
@@ -2155,7 +2359,7 @@ async function handleImageBlobs(blobs) {
     state.ocrScanCount += imageBlobs.length;
 
     if (result.bossName && !state.selectedBossId && state.workMode !== 'queue') {
-      const matchedBoss = matchBossByName(result.bossName, state.bosses);
+      const matchedBoss = matchBossByName(result.bossName, state.bosses, { timeStr: result.time });
       if (matchedBoss) selectBoss(matchedBoss.id, { keepSelections: true });
     }
     if (result.time && /^\d{1,2}:\d{2}$/.test(result.time) && state.workMode !== 'queue') {
@@ -2257,12 +2461,9 @@ async function submitBossColumn() {
 
   const queueCol = !state.editingEntry ? getActiveQueueColumn() : null;
   const actionType = state.editingEntry ? 'updateBoss' : queueCol ? 'fillColumn' : 'addBoss';
-  const isInvasionCol = Boolean(
-    state.invasionEnemy ||
-      boss.id === 'rong_xl' ||
-      boss.id === 'orfen_xl' ||
-      (queueCol && /\bxl\b/i.test(queueCol.bossTitle || ''))
-  );
+  const isInvasionCol = queueCol
+    ? Boolean(/\bxl\b/i.test(queueCol.bossTitle || '') || boss.id === 'rong_xl' || boss.id === 'orfen_xl')
+    : Boolean(state.invasionEnemy || boss.id === 'rong_xl' || boss.id === 'orfen_xl');
   let finalBossTitle = boss.shortName;
   if (isInvasionCol && !queueCol && !/\bxl\b/i.test(finalBossTitle)) {
     finalBossTitle = `${finalBossTitle} XL`;
@@ -2471,6 +2672,7 @@ function switchTab(tabName) {
 function computeAutoDropNoteForBatch(boss, timeStr, dropHint = '') {
   const parts = [];
   const cleanHint = String(dropHint || '')
+    .replace(/\bxl\b/gi, '')
     .replace(/\bx\s*(2|4)\b/gi, '')
     .replace(/\btop\b/gi, '')
     .replace(/\s+/g, ' ')
@@ -2492,7 +2694,7 @@ function findExistingSheetDupCol(boss, rawName, timeStr) {
   if (!wantTitle) return null;
 
   for (const col of state.sheetColumns) {
-    const colBoss = matchBossByName(col.bossTitle, state.bosses);
+    const colBoss = matchBossByName(col.bossTitle, state.bosses, { timeStr: col.time });
     const sameBoss = (boss && colBoss && boss.id === colBoss.id) || stripAccents(col.bossTitle) === wantTitle;
     if (!sameBoss) continue;
     const colTime = col.time ? parseTimeStr(col.time).formatted : '';
@@ -2560,16 +2762,17 @@ async function handleBatchHistoryImages(blobs) {
         if (rawEntries.length === 0) continue;
         totalRowsRead += rawEntries.length;
 
-        // Quét đồ rơi trực tiếp bằng Canvas (đo nền đỏ/tím + so khớp 7 mẫu cố định, 0% AI đoán mò)
+        // Quét đồ rơi + huy hiệu Xâm Lược tím trực tiếp bằng Canvas (NCC pixel — 0% AI đoán mò)
         const pageDataUrl = chunk[page.imageIndex] ?? chunk[pIdx] ?? null;
         if (pageDataUrl) {
           try {
-            const canvasDrops = await detectPageDropsWithCanvas(pageDataUrl, rawEntries);
+            const cvRes = await analyzeBossHistoryPageWithCanvas(pageDataUrl, rawEntries);
             for (let ei = 0; ei < rawEntries.length; ei++) {
-              rawEntries[ei].dropHint = canvasDrops[ei] || '';
+              rawEntries[ei].dropHint = cvRes.drops[ei] || '';
+              rawEntries[ei].canvasInvasionBadge = cvRes.invasionBadges[ei];
             }
           } catch (cvErr) {
-            console.warn('Canvas drop detection skipped:', cvErr);
+            console.warn('Canvas drop/badge detection skipped:', cvErr);
           }
         }
 
@@ -2577,11 +2780,29 @@ async function handleBatchHistoryImages(blobs) {
         let pageMinDt = '9999-99-99 99:99';
         let pageMaxDt = '0000-00-00 00:00';
         const prepared = bottomUp.map((entry, posIdx) => {
-          const isInvasion = Boolean(
-            entry.isInvasion || /\bxam\s*luoc\b|\bxl\b/.test(stripAccents(entry.bossName))
-          );
-          const matchedBoss = matchBossByName(entry.bossName, state.bosses, isInvasion);
           const timeFormatted = entry.time ? parseTimeStr(entry.time).formatted : '';
+          const literalXlText = /\bxam\s*luoc\b|\bxl\b/.test(stripAccents(entry.bossName));
+          // Ưu tiên kết quả quét huy hiệu tím bằng Canvas (true/false chắc chắn), dự phòng Gemini khi null
+          let isInvasion =
+            entry.canvasInvasionBadge !== null && entry.canvasInvasionBadge !== undefined
+              ? Boolean(entry.canvasInvasionBadge)
+              : Boolean(entry.isInvasion);
+          if (literalXlText) isInvasion = true;
+
+          // Rào chắn lịch Xâm Lược: cổng XL chỉ mở Thứ 2, 4, 6 từ 08:00 trở đi -> không bao giờ nhầm boss 0-8h hoặc T3/T5/T7/CN!
+          if (isInvasion && !literalXlText) {
+            if (timeFormatted && parseTimeStr(timeFormatted).hours < 8) {
+              isInvasion = false;
+            } else if (entry.date && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && !isInvasionSchedule(entry.date, timeFormatted || '12:00')) {
+              isInvasion = false;
+            }
+          }
+
+          const matchedBoss = matchBossByName(entry.bossName, state.bosses, {
+            isInvasion,
+            timeStr: timeFormatted,
+            dateStr: entry.date
+          });
           const dt = makeDateTimeCmp(entry.date, timeFormatted);
           if (entry.time) {
             if (dt < pageMinDt) pageMinDt = dt;
@@ -2613,6 +2834,11 @@ async function handleBatchHistoryImages(blobs) {
             prevKey = existingKey;
           } else {
             const dupCol = findExistingSheetDupCol(matchedBoss, entry.bossName, timeFormatted);
+            const toolRule = evaluateWhiteToolBossRule(matchedBoss, {
+              dayMode: state.dayMode,
+              timeStr: timeFormatted,
+              maintOpenTime: state.maintOpenTime
+            });
             const newItem = {
               id: `b_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
               bossId: matchedBoss ? matchedBoss.id : '',
@@ -2627,7 +2853,10 @@ async function handleBatchHistoryImages(blobs) {
               posInPage: posIdx,
               dropNote: computeAutoDropNoteForBatch(matchedBoss, timeFormatted, entry.dropHint),
               fontColor: matchedBoss ? matchedBoss.sheetColor || '#000000' : '#000000',
-              checked: !dupCol,
+              checked: !dupCol && !toolRule.skipped,
+              manualCheckOverride: false,
+              toolSkipped: toolRule.skipped,
+              toolReason: toolRule.reason,
               dupColLetter: dupCol
             };
             state.batchItems.push(newItem);
@@ -2638,6 +2867,22 @@ async function handleBatchHistoryImages(blobs) {
           }
         }
       }
+
+      // Lưu số người tham gia đọc từ ảnh Lịch sử để đối chiếu ngay ở Tab 2. Chấm
+      let savedAnyHint = false;
+      for (const item of state.batchItems) {
+        if (item.participantCount != null && item.participantCount > 0) {
+          recordParticipantHint({
+            sheetName: state.selectedSheet,
+            bossId: item.bossId,
+            shortName: item.shortName || item.rawName,
+            timeStr: item.time,
+            count: item.participantCount
+          });
+          savedAnyHint = true;
+        }
+      }
+      if (savedAnyHint) pruneAndSaveParticipantHints();
 
       sortBatchItemsByTime();
       renderBatchList();
@@ -2722,9 +2967,18 @@ function renderBatchList() {
   refreshBatchDuplicates();
   const total = state.batchItems.length;
   const selected = state.batchItems.filter((it) => it.checked).length;
+  const uncheckedCount = total - selected;
 
   dom.batchTotalCount.textContent = total;
   dom.batchSelectedCount.textContent = selected;
+  if (dom.btnBatchHideUnchecked) {
+    dom.btnBatchHideUnchecked.classList.toggle('active', state.batchHideUnchecked);
+    dom.btnBatchHideUnchecked.textContent = state.batchHideUnchecked
+      ? `Đang ẩn (${uncheckedCount})`
+      : uncheckedCount > 0
+        ? `Ẩn bỏ tick (${uncheckedCount})`
+        : 'Ẩn bỏ tick';
+  }
   dom.btnCreateBatchColumns.disabled = selected === 0 || state.isBatchSubmitting;
   dom.batchSubmitText.textContent = state.isBatchSubmitting
     ? `Đang tạo ${selected} cột lên Google Sheets...`
@@ -2736,7 +2990,13 @@ function renderBatchList() {
   }
 
   dom.batchBossList.innerHTML = '';
+  if (state.batchHideUnchecked && selected === 0) {
+    dom.batchBossList.innerHTML = `<div class="empty-state">Đang ẩn toàn bộ <strong>${total}</strong> dòng đã bỏ tick — bấm <strong>Đang ẩn (${uncheckedCount})</strong> ở trên để xem lại.</div>`;
+    return;
+  }
+
   state.batchItems.forEach((item, idx) => {
+    if (state.batchHideUnchecked && !item.checked) return;
     const row = document.createElement('div');
     row.className = `batch-row ${item.dupColLetter ? 'is-dup' : ''} ${!item.checked ? 'unchecked' : ''}`;
 
@@ -2748,6 +3008,7 @@ function renderBatchList() {
     chk.checked = item.checked;
     chk.addEventListener('change', () => {
       item.checked = chk.checked;
+      item.manualCheckOverride = true;
       renderBatchList();
     });
 
@@ -2772,6 +3033,14 @@ function renderBatchList() {
       item.shortName = b ? b.shortName : item.rawName;
       item.fontColor = b ? b.sheetColor || '#000000' : '#000000';
       item.dropNote = computeAutoDropNoteForBatch(b, item.time, item.dropNote);
+      const toolRule = evaluateWhiteToolBossRule(b, {
+        dayMode: state.dayMode,
+        timeStr: item.time,
+        maintOpenTime: state.maintOpenTime
+      });
+      item.toolSkipped = toolRule.skipped;
+      item.toolReason = toolRule.reason;
+      if (!item.manualCheckOverride) item.checked = !item.dupColLetter && !toolRule.skipped;
       renderBatchList();
     });
 
@@ -2820,6 +3089,14 @@ function renderBatchList() {
       item.time = timeInp.value.trim() ? parseTimeStr(timeInp.value).formatted : '';
       const b = state.bosses.find((x) => x.id === item.bossId) || null;
       item.dropNote = computeAutoDropNoteForBatch(b, item.time, item.dropNote);
+      const toolRule = evaluateWhiteToolBossRule(b, {
+        dayMode: state.dayMode,
+        timeStr: item.time,
+        maintOpenTime: state.maintOpenTime
+      });
+      item.toolSkipped = toolRule.skipped;
+      item.toolReason = toolRule.reason;
+      if (!item.manualCheckOverride) item.checked = !item.dupColLetter && !toolRule.skipped;
       renderBatchList();
     });
 
@@ -2827,7 +3104,7 @@ function renderBatchList() {
     dropInp.type = 'text';
     dropInp.className = 'input input-xs batch-drop-input';
     dropInp.value = item.dropNote || '';
-    dropInp.placeholder = 'Drop (VD: x4, 1 hồn, 1 Đỏ)';
+    dropInp.placeholder = 'Drop (VD: x2, 1 hồn, 1 Đỏ)';
     dropInp.addEventListener('input', () => { item.dropNote = dropInp.value; });
 
     bottom.append(timeInp, dropInp);
@@ -2838,13 +3115,22 @@ function renderBatchList() {
     xlBtn.className = `batch-xl-tag ${isInvRow ? 'active' : 'inactive'}`;
     xlBtn.textContent = 'XL';
     xlBtn.title = isInvRow
-      ? 'Boss Xâm Lược (tự thêm "XL" + nền cam nhạt #fce5cd) — Bấm để tắt'
-      : 'Bấm để đánh dấu Boss Xâm Lược (thêm "XL" + nền cam nhạt #fce5cd)';
+      ? 'Boss Xâm Lược (tự thêm "XL" vào tên cột + nền cam nhạt #fce5cd) — Bấm để tắt'
+      : 'Bấm để đánh dấu Boss Xâm Lược (thêm "XL" vào tên cột + nền cam nhạt #fce5cd)';
     xlBtn.addEventListener('click', () => {
       item.isInvasion = !isInvRow;
       renderBatchList();
     });
     bottom.appendChild(xlBtn);
+    if (item.toolReason) {
+      const tTag = document.createElement('span');
+      tTag.className = `batch-tool-tag ${item.toolSkipped ? '' : 'maint'}`;
+      tTag.textContent = item.toolSkipped ? `🤖 ${item.toolReason}` : `🔧 ${item.toolReason}`;
+      tTag.title = item.toolSkipped
+        ? 'Boss nhỏ chạy tool (tự bỏ tick theo chế độ ngày — có thể tick tay lại nếu cần)'
+        : 'Boss nhỏ trong khung 1 tiếng sau bảo trì (được tính điểm)';
+      bottom.appendChild(tTag);
+    }
     if (item.participantCount != null) {
       const pTag = document.createElement('span');
       pTag.className = 'muted-xs';
@@ -2904,9 +3190,27 @@ async function submitBatchColumns() {
       columns: columnsPayload
     });
 
+    // Lưu đối chiếu chính xác từng số cột (colIndex) vừa tạo với số người Tham gia (N) từ ảnh Lịch sử
+    let hasHints = false;
+    toCreate.forEach((it, idx) => {
+      if (it.participantCount != null && it.participantCount > 0) {
+        recordParticipantHint({
+          sheetName: state.selectedSheet,
+          colIndex: resp.startCol ? resp.startCol + idx : null,
+          bossId: it.bossId,
+          shortName: it.shortName || it.rawName,
+          timeStr: it.time,
+          count: it.participantCount
+        });
+        hasHints = true;
+      }
+    });
+    if (hasHints) pruneAndSaveParticipantHints();
+
     state.batchItems = [];
     state.batchEdges = [];
-    dom.batchStatusText.textContent = 'Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi & x2/x4';
+    state.batchHideUnchecked = false;
+    dom.batchStatusText.textContent = 'Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi, huy hiệu XL & x2';
 
     await syncFromGoogleSheets(state.selectedSheet, true, { keepCurrentSelection: true });
     if (resp.startCol) loadQueueColumn(resp.startCol, true);
@@ -3030,14 +3334,30 @@ function bindEvents() {
   });
   dom.btnSyncSheet.addEventListener('click', () => syncFromGoogleSheets(state.selectedSheet));
 
-  // Invasion toggle
-  dom.btnInvasionToggle.addEventListener('click', async () => {
-    state.invasionEnemy = !state.invasionEnemy;
-    await saveStorage({ invasionEnemy: state.invasionEnemy });
-    renderInvasionToggle();
-    updateScorePreview();
-    showToast(state.invasionEnemy ? 'Đã bật chế độ Xâm lược (Có địch)' : 'Chế độ Cơ bản / Đồng minh', 'info', 1600);
+  // Day Mode toggle (cycles: normal -> xl_enemy -> maintenance -> normal)
+  dom.btnInvasionToggle.addEventListener('click', () => {
+    const order = ['normal', 'xl_enemy', 'maintenance'];
+    const next = order[(order.indexOf(state.dayMode) + 1) % order.length];
+    setDayMode(next);
   });
+
+  if (dom.batchDayModeSeg) {
+    dom.batchDayModeSeg.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dm-btn');
+      if (btn && btn.dataset.daymode) setDayMode(btn.dataset.daymode);
+    });
+  }
+
+  if (dom.maintOpenTimeInput) {
+    dom.maintOpenTimeInput.addEventListener('change', async () => {
+      state.maintOpenTime = parseTimeStr(dom.maintOpenTimeInput.value || '08:00').formatted;
+      dom.maintOpenTimeInput.value = state.maintOpenTime;
+      await saveStorage({ maintOpenTime: state.maintOpenTime });
+      renderInvasionToggle();
+      applyDayModeFilterToBatch();
+      renderBatchList();
+    });
+  }
 
   // Queue controls
   dom.btnModeQueue.addEventListener('click', () => {
@@ -3258,6 +3578,12 @@ function bindEvents() {
   });
 
   // Batch tab events
+  if (dom.btnBatchHideUnchecked) {
+    dom.btnBatchHideUnchecked.addEventListener('click', () => {
+      state.batchHideUnchecked = !state.batchHideUnchecked;
+      renderBatchList();
+    });
+  }
   dom.batchFileInput.addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length > 0) await handleBatchHistoryImages(files);
@@ -3285,6 +3611,9 @@ function bindEvents() {
       dropNote: computeAutoDropNoteForBatch(b, nowTime),
       fontColor: b.sheetColor || '#000000',
       checked: true,
+      manualCheckOverride: true,
+      toolSkipped: false,
+      toolReason: '',
       dupColLetter: null
     });
     renderBatchList();
@@ -3292,7 +3621,8 @@ function bindEvents() {
   dom.btnBatchClear.addEventListener('click', () => {
     state.batchItems = [];
     state.batchEdges = [];
-    dom.batchStatusText.textContent = 'Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi & x2/x4';
+    state.batchHideUnchecked = false;
+    dom.batchStatusText.textContent = 'Chia lô 4 ảnh · Xếp dưới → trên · Tự đọc đồ rơi, huy hiệu XL & x2';
     renderBatchList();
   });
   dom.btnCreateBatchColumns.addEventListener('click', submitBatchColumns);
@@ -3543,6 +3873,7 @@ function bindEvents() {
       const top5Tag = t5Mode === 'required';
       const top5CountInSum = t5Mode === 'required' || t5Mode === 'special';
       const sheetColor = dom.edBossColorCustom.value || '#434343';
+      const isWhiteToolBoss = Boolean(dom.edBossWhiteTool?.checked);
 
       if (state.editingBossId && state.editingBossId !== '__new__') {
         const b = state.bosses.find((x) => x.id === state.editingBossId);
@@ -3557,6 +3888,7 @@ function bindEvents() {
           b.top5CountInSum = top5CountInSum;
           b.top5Required = top5Tag;
           b.sheetColor = sheetColor;
+          b.isWhiteToolBoss = isWhiteToolBoss;
         }
       } else {
         state.bosses.unshift({
@@ -3564,10 +3896,11 @@ function bindEvents() {
           name,
           shortName,
           aliases: [name.toLowerCase(), shortName.toLowerCase()],
-          tier: base <= 1 ? 'blue_small' : base <= 3 ? 'blue_mid' : 'red',
+          tier: isWhiteToolBoss ? 'blue_small' : base <= 1 ? 'green_1' : base <= 2 ? 'blue_mid' : base <= 3 ? 'blue_3' : 'red',
           base,
           invasion,
           nightMult,
+          isWhiteToolBoss,
           top5Base,
           top5Tag,
           top5CountInSum,

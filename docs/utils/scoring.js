@@ -6,10 +6,10 @@ export const DEFAULT_CLAN_RULES = {
   nightEndHour: 6,
   dropPoints: {
     hon_do: 1,
-    do_do: 5,
-    hon_tim: 10,
-    manh_ct: 10,
-    do_tim: 50
+    do_do: 2,
+    hon_tim: 5,
+    manh_ct: 5,
+    do_tim: 30
   }
 };
 
@@ -115,6 +115,37 @@ export function computeDrops(dropCounts = {}, extraDropPoints = 0, clanRules = D
 }
 
 /**
+ * Kiểm tra Boss nhỏ chạy tool (24 boss trắng) có được tính điểm trong ngày hay không:
+ * - 'normal' (Ngày thường / XL đồng minh): không tính cả boss lẫn đồ
+ * - 'xl_enemy' (XL có địch): 00:00-07:59 chạy tool -> không tính; 08:00-23:59 -> tính 1đ + đồ
+ * - 'maintenance' (Bảo trì T4): chỉ tính trong 1 tiếng dây boss sau khi mở server (VD: 08:00-09:00)
+ */
+export function evaluateWhiteToolBossRule(boss, { dayMode = 'normal', timeStr = '', maintOpenTime = '08:00' } = {}) {
+  if (!boss || !boss.isWhiteToolBoss) {
+    return { skipped: false, reason: '' };
+  }
+  const { hours, minutes } = parseTimeStr(timeStr || '12:00');
+  const totalMins = hours * 60 + minutes;
+
+  if (dayMode === 'xl_enemy') {
+    if (hours < 8) {
+      return { skipped: true, reason: 'Tool 0-8h' };
+    }
+    return { skipped: false, reason: '' };
+  }
+  if (dayMode === 'maintenance') {
+    const open = parseTimeStr(maintOpenTime || '08:00');
+    const openMins = open.hours * 60 + open.minutes;
+    const endMins = openMins + 60;
+    if (totalMins >= openMins && totalMins <= endMins) {
+      return { skipped: false, reason: 'Sau bảo trì' };
+    }
+    return { skipped: true, reason: 'Tool 0đ' };
+  }
+  return { skipped: true, reason: 'Tool 0đ' };
+}
+
+/**
  * Tính toán đầy đủ điểm boss cho từng thành viên
  */
 export function calculateBossScore({
@@ -189,9 +220,6 @@ export function calculateBossScore({
   }
 
   const row3Parts = [];
-  if (invasionApplied) {
-    row3Parts.push('XL');
-  }
   row3Parts.push(...dropTextParts);
   if (multiplier > 1) {
     row3Parts.push(`x${multiplier}`);

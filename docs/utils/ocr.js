@@ -64,6 +64,71 @@ async function callGeminiOnce({ apiKey, model, prompt, imageParts }) {
   });
 }
 
+const FALLBACK_MODEL_POOL = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-3-flash-preview'
+];
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callGeminiWithFallback({ apiKey, model, prompt, imageParts }) {
+  let activeModel = model || 'gemini-3.5-flash-lite';
+  let res = await callGeminiOnce({ apiKey, model: activeModel, prompt, imageParts });
+  if (res.ok) return { res, activeModel };
+
+  let lastErrText = await res.text().catch(() => '');
+
+  // Lỗi 503/500 (Google quá tải tạm thời): thử lại chính model đó 1 lần sau 1.2s trước khi đổi model dự phòng
+  if (res.status === 503 || res.status === 500) {
+    await sleepMs(1200);
+    res = await callGeminiOnce({ apiKey, model: activeModel, prompt, imageParts });
+    if (res.ok) return { res, activeModel };
+    lastErrText = await res.text().catch(() => '');
+  }
+
+  // Tự động xoay sang các model dự phòng khi gặp 503 (quá tải), 429 (hết quota tạm), 404 (sai tên model) hoặc 500
+  if (res.status === 503 || res.status === 500 || res.status === 429 || res.status === 404) {
+    const candidates = [];
+    const suggestedMatch = lastErrText.match(/models\/([a-zA-Z0-9._-]+)/g);
+    if (suggestedMatch) {
+      for (const m of suggestedMatch) {
+        const cleanId = m.replace(/^models\//, '');
+        if (cleanId !== activeModel && !candidates.includes(cleanId)) candidates.push(cleanId);
+      }
+    }
+    for (const m of FALLBACK_MODEL_POOL) {
+      if (m !== activeModel && !candidates.includes(m)) candidates.push(m);
+    }
+
+    for (const candidate of candidates) {
+      const tryRes = await callGeminiOnce({ apiKey, model: candidate, prompt, imageParts });
+      if (tryRes.ok) {
+        return { res: tryRes, activeModel: candidate };
+      }
+      // Nếu lỗi 401/403 (sai API Key) thì dừng ngay, không thử thêm
+      if (tryRes.status === 401 || tryRes.status === 403) {
+        const authErr = await tryRes.text().catch(() => '');
+        throw new Error(`API Key không hợp lệ (${tryRes.status}): ${authErr.slice(0, 180)}`);
+      }
+      lastErrText = await tryRes.text().catch(() => '');
+      res = tryRes;
+      activeModel = candidate;
+    }
+  }
+
+  if (res.status === 503) {
+    throw new Error(
+      `Máy chủ Google Gemini đang quá tải tạm thời (503) ở tất cả model dự phòng. Đợi 1 phút rồi dán lại ảnh nhé!`
+    );
+  }
+  throw new Error(`Lỗi Gemini API (${res.status} - ${activeModel}): ${lastErrText.slice(0, 220)}`);
+}
+
 /**
  * Gọi Gemini Vision API để đọc danh sách tên nhân vật từ 1 hoặc NHIỀU ảnh cùng lúc
  * (VD: 2-3 trang cuộn của cùng 1 con boss gửi trong 1 request duy nhất).
@@ -125,38 +190,7 @@ Rules:
 - Extract every unique player/character name visible across ALL provided screenshots and deduplicate them.${damageRules}
 - Keep exact capitalization and digits.${rosterHint}`;
 
-  let activeModel = model || 'gemini-3.5-flash-lite';
-  let res = await callGeminiOnce({ apiKey, model: activeModel, prompt, imageParts });
-
-  if (res.status === 404 || (res.status === 429 && activeModel !== 'gemini-3.5-flash-lite')) {
-    const errText = await res.text().catch(() => '');
-    const suggestedMatch = errText.match(/models\/([a-zA-Z0-9._-]+)/g);
-    const fallbackCandidates = [];
-
-    if (suggestedMatch) {
-      for (const m of suggestedMatch) {
-        const cleanId = m.replace(/^models\//, '');
-        if (cleanId !== activeModel && !fallbackCandidates.includes(cleanId)) {
-          fallbackCandidates.push(cleanId);
-        }
-      }
-    }
-    if (!fallbackCandidates.includes('gemini-3.5-flash-lite') && activeModel !== 'gemini-3.5-flash-lite') {
-      fallbackCandidates.unshift('gemini-3.5-flash-lite');
-    }
-
-    for (const candidate of fallbackCandidates) {
-      activeModel = candidate;
-      res = await callGeminiOnce({ apiKey, model: activeModel, prompt, imageParts });
-      if (res.ok) break;
-    }
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Lỗi Gemini API (${res.status} - ${activeModel}): ${errText.slice(0, 220)}`);
-  }
-
+  const { res, activeModel } = await callGeminiWithFallback({ apiKey, model, prompt, imageParts });
   const json = await res.json();
   const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
   if (!rawText) {
@@ -238,7 +272,7 @@ export async function scanBossHistoryWithGemini({
 
   const bossHint =
     knownBosses.length > 0
-      ? `\nKnown Lineage2M boss names (map Vietnamese/English in-game names to the closest known boss name; note: "Quái đột biến Cruma" = "Quái đột biến Cruma (Cruma OutSide)", "Cruma ô uế" = "Cruma T4 (Cruma ô uế)", "Gương lãng Quên" = "Gương lãng Quên", "Quái Thú Rồng Xâm Lược" = "Rồng XL (12:30)", "Orfen Xâm Lược" = "Orfen XL (22:00)", normal "Quái Thú Rồng" without purple badge = "Quái Thú Rồng"):\n${knownBosses
+      ? `\nKnown Lineage2M boss names (keep the exact visible Vietnamese/English boss name from the screenshot; note: "Quái đột biến Cruma" = "Quái đột biến Cruma (Cruma OutSide)", "Cruma ô uế" = "Cruma T4 (Cruma ô uế)", "Gương lãng Quên" = "Gương lãng Quên". CRITICAL: ONLY output "Quái Thú Rồng Xâm Lược" when those exact words "Xâm Lược" are printed on screen; if the text only says "Quái Thú Rồng" — even with a purple badge — output "Quái Thú Rồng"!):\n${knownBosses
           .map((b) => `${b.name} (${b.shortName})`)
           .join(', ')}`
       : '';
@@ -258,6 +292,7 @@ Return ONLY a valid JSON object grouping rows PER SCREENSHOT strictly in top-to-
           "time": "HH:MM in 24-hour format (from the TOP WHITE line only, e.g. '23giờ25 phút' -> '23:25')",
           "participantCount": 14,
           "isInvasion": false,
+          "portraitBox": [230, 155, 390, 235],
           "itemsBox": [240, 290, 385, 520]
         }
       ]
@@ -268,41 +303,13 @@ CRITICAL Rules:
 - Output one object in "pages" for EACH screenshot (imageIndex 0 to ${screenshotParts.length - 1}).
 - Inside each page's "entries", preserve STRICTLY top-to-bottom visual order as shown in that screenshot (newest at top, oldest at bottom). Do NOT sort or deduplicate across different pages!
 - VERY IMPORTANT for time/date: Some rows show TWO lines in the time column — the TOP WHITE line is "Thời gian tiêu diệt" (kill time) and the BOTTOM GRAY/DIM line is "Thời gian dự kiến xuất hiện" (next respawn time). ALWAYS read ONLY the TOP WHITE line and IGNORE the gray line below it!
-- INVASION BOSS BADGE: Look at the TOP-LEFT corner of each boss portrait. If there is a PURPLE shield/ribbon icon with a sword & purple swirl OR the boss name contains "Xâm Lược", set "isInvasion": true (else false). Keep "Xâm Lược" in "bossName" whenever shown.
+- INVASION BOSS BADGE ("isInvasion"): Look ONLY at the TOP-LEFT corner of the boss portrait in that row. Set "isInvasion": true ONLY if there is a distinct VERTICAL PURPLE SHIELD/PENNANT BANNER with a sword & purple swirl pinned to the top-left corner of the portrait, OR the boss name literally contains "Xâm Lược". Do NOT mistake purple boss artwork (Tinh Linh, Hysilome, Orfen, Timiniel) or pink/magenta global announcement text crossing the top of the screen for an invasion badge! When unsure, set false.
+- VERY IMPORTANT for "portraitBox": For each boss row, return the normalized bounding box [ymin, xmin, ymax, xmax] (integers 0..1000) tightly enclosing the boss portrait image on the LEFT of that row (including its top-left corner where the invasion shield banner would appear, excluding the boss name text).
 - VERY IMPORTANT for "itemsBox": For each boss row, return the normalized bounding box [ymin, xmin, ymax, xmax] (integers from 0 to 1000 relative to that screenshot's height & width) tightly enclosing ONLY the square item icons in the "Vật phẩm" column of that row (exclude the boss portrait/name on the left and exclude the "Tham gia (N)" button on the right!). Return null if no item icons are visible in that row.
 - Extract participantCount from "Tham gia (N)" as an integer if visible, else null.
 - Do NOT invent rows that are not visible.${bossHint}`;
 
-  let activeModel = model || 'gemini-3.5-flash-lite';
-  let res = await callGeminiOnce({ apiKey, model: activeModel, prompt, imageParts });
-
-  if (res.status === 404 || (res.status === 429 && activeModel !== 'gemini-3.5-flash-lite')) {
-    const errText = await res.text().catch(() => '');
-    const suggestedMatch = errText.match(/models\/([a-zA-Z0-9._-]+)/g);
-    const fallbackCandidates = [];
-    if (suggestedMatch) {
-      for (const m of suggestedMatch) {
-        const cleanId = m.replace(/^models\//, '');
-        if (cleanId !== activeModel && !fallbackCandidates.includes(cleanId)) {
-          fallbackCandidates.push(cleanId);
-        }
-      }
-    }
-    if (!fallbackCandidates.includes('gemini-3.5-flash-lite') && activeModel !== 'gemini-3.5-flash-lite') {
-      fallbackCandidates.unshift('gemini-3.5-flash-lite');
-    }
-    for (const candidate of fallbackCandidates) {
-      activeModel = candidate;
-      res = await callGeminiOnce({ apiKey, model: activeModel, prompt, imageParts });
-      if (res.ok) break;
-    }
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Lỗi Gemini API (${res.status} - ${activeModel}): ${errText.slice(0, 220)}`);
-  }
-
+  const { res, activeModel } = await callGeminiWithFallback({ apiKey, model, prompt, imageParts });
   const json = await res.json();
   const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
   if (!rawText) {
@@ -332,6 +339,7 @@ CRITICAL Rules:
         : null,
     dropHint: '',
     isInvasion: Boolean(e.isInvasion),
+    portraitBox: normalizeBox(e.portraitBox),
     itemsBox: normalizeBox(e.itemsBox)
   });
 
